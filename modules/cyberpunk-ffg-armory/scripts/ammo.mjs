@@ -1,4 +1,5 @@
 import { physical, writeInventory } from "./inventory.mjs";
+import { augmentData } from "./augment-state.mjs";
 import { activeProfile, fixtureAmmoFamily, magazineFor, moduleId, weaponState } from "./profiles.mjs";
 
 const weaponPath = `flags.${moduleId}.weapon`;
@@ -112,7 +113,8 @@ function familyKey(value) {
 
 export function saveAmmoDefinition(item, family, bonus) {
   return writeInventory(async () => {
-    if (!game.user.isGM || !item.isOwner || item.type !== "gear" || physical(item).backpack || item.getFlag(moduleId, "attachment")?.slot) {
+    if (!game.user.isGM || !item.isOwner || item.type !== "gear" || physical(item).backpack
+      || item.getFlag(moduleId, "attachment")?.slot || augmentData(item)) {
       throw new Error("Настройка патронов доступна ведущему для предметов снаряжения.");
     }
     const damageBonus = Number(bonus);

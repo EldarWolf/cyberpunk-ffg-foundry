@@ -5,9 +5,14 @@
   </div>
 {{/inline}}
 <section class="cp-ffg-panel" data-inventory-actor="{{actorUuid}}">
-  {{#if canLoot}}<div class="cp-inventory-access"><button type="button" data-action="openLoot">Добыча</button><button type="button" data-action="openTrade">Торговля</button></div>{{/if}}
+  {{#if canLoot}}<div class="cp-inventory-access">
+    <button type="button" data-action="openLoot">Добыча</button>
+    <button type="button" data-action="openTrade">Торговля</button>
+    <button type="button" data-action="openAugments">Аугменты</button>
+  </div>{{/if}}
   {{#if canManageLoot}}
     <div class="cp-loot-controls">
+      <button type="button" data-action="openAugments">Аугменты</button>
       {{#if lootOpen}}
         <button type="button" data-action="manageLoot">{{#if tradeOpen}}Закрыть торговлю{{else}}Закрыть доступ к добыче{{/if}}</button>
       {{else}}

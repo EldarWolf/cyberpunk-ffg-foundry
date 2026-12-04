@@ -1,0 +1,33 @@
+{{#*inline "cpAugmentLabel"}}
+  <img src="{{img}}" alt="">
+  <div><strong>{{name}}</strong><small>{{slot}}{{#unless modifiers}} · без модификатора{{/unless}}</small></div>
+{{/inline}}
+<section class="cp-augment-window">
+  <h2>Установлено</h2>
+  {{#if installed.length}}
+    <ul class="cp-loot-items" aria-label="Установленные аугменты">
+      {{#each installed}}
+        <li>
+          {{> cpAugmentLabel this}}
+          <button type="button" data-action="remove" data-item-id="{{id}}" aria-label="Снять {{name}}">Снять</button>
+        </li>
+      {{/each}}
+    </ul>
+  {{else}}<p>Аугменты не установлены.</p>{{/if}}
+  <h2>В инвентаре</h2>
+  {{#if available.length}}
+    <ul class="cp-loot-items" aria-label="Доступные аугменты">
+      {{#each available}}
+        <li>
+          {{> cpAugmentLabel this}}
+          <div class="cp-augment-actions">
+            {{#if ../canEdit}}<button type="button" data-action="edit" data-item-id="{{id}}" aria-label="Лист {{name}}" title="Лист предмета"><i class="fas fa-pen" aria-hidden="true"></i></button>{{/if}}
+            <button type="button" data-action="install" data-item-id="{{id}}" aria-label="Установить {{name}}">Установить</button>
+          </div>
+        </li>
+      {{/each}}
+    </ul>
+  {{else}}<p>В инвентаре нет аугментов.</p>{{/if}}
+  {{#if canSetup}}<button type="button" data-action="setup">Настроить снаряжение</button>{{/if}}
+  {{#if canMakeFixture}}<button type="button" data-action="fixture">Создать тестовый аугмент</button>{{/if}}
+</section>

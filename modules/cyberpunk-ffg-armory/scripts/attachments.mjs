@@ -1,6 +1,7 @@
 import { canPlace, footprint } from "./grid.mjs";
 import { physical, snapshot, transferredData, writeInventory } from "./inventory.mjs";
 import { moduleId, weaponState } from "./profiles.mjs";
+import { augmentData } from "./augment-state.mjs";
 
 export const attachmentSlots = [
   { key: "stock", label: "Приклад" },
@@ -145,7 +146,7 @@ export function applyBuild(weapon, selections, original) {
 export function saveAttachment(item, values) {
   return writeInventory(async () => {
     if (!game.user.isGM || !item.isOwner || !["gear", "itemattachment"].includes(item.type)
-      || physical(item).backpack || item.getFlag(moduleId, "ammo")?.family) throw new Error("Этот предмет нельзя настроить как обвес.");
+      || physical(item).backpack || item.getFlag(moduleId, "ammo")?.family || augmentData(item)) throw new Error("Этот предмет нельзя настроить как обвес.");
     const slot = values.get("slot");
     if (!attachmentSlots.some(entry => entry.key === slot)) throw new Error("Выбери слот обвеса.");
     const modifiers = Object.fromEntries(attachmentFields.map(({ key }) => [key, Number(values.get(key))]));

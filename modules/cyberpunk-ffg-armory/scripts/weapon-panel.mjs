@@ -1,6 +1,7 @@
 import { attackWeapon } from "./attack.mjs";
 import { ammunition, makeAmmoFixture, missingAmmoFixture } from "./ammo.mjs";
 import { openAmmoEditor, openMagazineEditor, openReload } from "./ammo-dialogs.mjs";
+import { augmentData } from "./augment-state.mjs";
 import { attachment, weaponSprite, weaponVisual } from "./attachments.mjs";
 import { openAttachmentEditor } from "./workbench.mjs";
 import { activeProfile, fixtureAmmoFamily, magazineFor, makeFixture, moduleId, weaponState } from "./profiles.mjs";
@@ -16,10 +17,11 @@ function itemView(item) {
   const data = physical(item);
   const ammo = ammunition(item);
   const state = weaponState(item);
+  const augment = augmentData(item);
   return {
     id: item.id, name: item.name, img: item.img, rotated: Boolean(data.placement?.rotated),
-    canEditAmmo: game.user.isGM && item.type === "gear" && !data.backpack && !attachment(item),
-    canEditAttachment: game.user.isGM && ["gear", "itemattachment"].includes(item.type) && !data.backpack && !ammo,
+    canEditAmmo: game.user.isGM && item.type === "gear" && !data.backpack && !attachment(item) && !augment,
+    canEditAttachment: game.user.isGM && ["gear", "itemattachment"].includes(item.type) && !data.backpack && !ammo && !augment,
     ammo: ammo ? { quantity: item.system.quantity?.value ?? 0 } : null,
     sprite: state && weaponSprite(weaponVisual(item, state)),
   };
@@ -36,7 +38,7 @@ function surfaceView(surface) {
   };
 }
 
-export function registerWeaponPanels(DockedPanel, openWorkbench, openLootWindow) {
+export function registerWeaponPanels(DockedPanel, openWorkbench, openLootWindow, openAugmentWindow) {
   const panels = new WeakMap();
   const openPanels = new Set();
   registerInventoryDrag(uuid => Array.from(openPanels).find(panel => panel.actor.uuid === uuid)?.actor);
@@ -52,6 +54,9 @@ export function registerWeaponPanels(DockedPanel, openWorkbench, openLootWindow)
         },
         async openTrade() {
           await openLootWindow(this.actor, true);
+        },
+        async openAugments() {
+          await openAugmentWindow(this.actor);
         },
         async manageLoot(_event, button) {
           try {

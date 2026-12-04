@@ -1,5 +1,6 @@
 import { canPlace, footprint, pockets } from "./grid.mjs";
 import { moduleId } from "./profiles.mjs";
+import { augmentData } from "./augment-state.mjs";
 
 const flagPath = `flags.${moduleId}.inventory`;
 const physicalTypes = new Set(["gear", "weapon", "armour", "itemattachment"]);
@@ -12,7 +13,7 @@ export function writeInventory(operation) {
 }
 
 export function physicalItem(item) {
-  return physicalTypes.has(item?.type);
+  return physicalTypes.has(item?.type) && !augmentData(item)?.installed;
 }
 
 export function physical(item) {
@@ -73,6 +74,7 @@ export function destinationForPickup(item, state) {
 }
 
 export function placementFor(item, state, destination) {
+  if (augmentData(item)?.installed) throw new Error("Сначала сними аугмент.");
   const data = physical(item);
   if (destination.kind === "equip") {
     if (!data.backpack || (state.equipped && state.equipped.item !== item)) {
@@ -108,6 +110,7 @@ export function editPhysical(item, size, grid) {
     const current = state.bySurface.get(old.backpack?.id);
     if (!grid && (old.worn || current?.occupants.length)) throw new Error("Сначала сними и освободи рюкзак.");
     if (grid && item.getFlag(moduleId, "attachment")?.slot) throw new Error("Обвес нельзя использовать как рюкзак.");
+    if (grid && augmentData(item)) throw new Error("Аугмент нельзя использовать как рюкзак.");
     if (grid && old.placement) throw new Error("Сначала перемести предмет за пределы сетки.");
     const next = { ...old, ...dimensions(size) };
     const placed = old.placement && state.bySurface.get(old.placement.surface);

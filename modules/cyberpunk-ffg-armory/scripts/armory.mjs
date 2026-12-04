@@ -1,4 +1,6 @@
 import { attackWeapon } from "./attack.mjs";
+import { registerAugmentHooks } from "./augments.mjs";
+import { registerAugmentWindow } from "./augment-window.mjs";
 import { installAttackRoutes } from "./entrypoints.mjs";
 import { registerLootDirectory, registerLootRequests } from "./loot.mjs";
 import { lootDirectoryChanged, registerLootWindow } from "./loot-window.mjs";
@@ -11,6 +13,7 @@ const coreId = "cyberpunk-ffg-core";
 Hooks.once("init", () => {
   if (game.system.id !== "starwarsffg") return;
   registerLootDirectory(() => Hooks.callAll(lootDirectoryChanged));
+  if (game.modules.get(coreId)?.active) registerAugmentHooks();
   Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
     if (!sheet.actor?.isOwner || !game.modules.get(coreId)?.active) return;
     buttons.unshift({
@@ -33,7 +36,7 @@ Hooks.once("ready", () => {
   }
 
   registerLootRequests();
-  const { openPanel } = registerWeaponPanels(core.api.DockedPanel, registerWorkbench(), registerLootWindow());
+  const { openPanel } = registerWeaponPanels(core.api.DockedPanel, registerWorkbench(), registerLootWindow(), registerAugmentWindow());
   const { onHotbarDrop } = installAttackRoutes();
   const stylesheet = document.createElement("link");
   stylesheet.rel = "stylesheet";
