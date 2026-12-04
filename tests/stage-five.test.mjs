@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pockets } from "../modules/cyberpunk-ffg-armory/scripts/grid.mjs";
-import { authorizeLoot, destinationForLoot, lootItems } from "../modules/cyberpunk-ffg-armory/scripts/loot.mjs";
+import { destinationForPickup, topLevelItems } from "../modules/cyberpunk-ffg-armory/scripts/inventory.mjs";
+import { authorizeLoot } from "../modules/cyberpunk-ffg-armory/scripts/loot.mjs";
 
 test("looting requires a currently published source and ownership of the receiving PC", () => {
   const player = { id: "player" };
@@ -13,6 +14,9 @@ test("looting requires a currently published source and ownership of the receivi
   assert.throws(() => authorizeLoot(player, target, { ...entry, uuid: "Actor.other" }, source), /ещё не открыл/);
   assert.doesNotThrow(() => authorizeLoot(player, target, entry, source));
   assert.doesNotThrow(() => authorizeLoot(player, target, { ...entry, kind: "stash" }, source));
+  assert.throws(() => authorizeLoot(player, target, { ...entry, kind: "merchant" }, source), /ещё не открыл/);
+  assert.throws(() => authorizeLoot(player, target, entry, source, true), /торговца/);
+  assert.doesNotThrow(() => authorizeLoot(player, target, { ...entry, kind: "merchant" }, source, true));
 });
 
 test("loot finds free pockets and can rotate into the worn bag with no space bypass", () => {
@@ -20,11 +24,11 @@ test("loot finds free pockets and can rotate into the worn bag with no space byp
   const occupied = { id: "battery", x: 0, y: 0, w: 1, h: 1 };
   const bySurface = new Map(pockets.map(pocket => [pocket.id, { ...pocket, occupants: [occupied] }]));
   bySurface.get("pocket-3").occupants = [];
-  assert.deepEqual(destinationForLoot(item, { bySurface }), { kind: "grid", surface: "pocket-3", x: 0, y: 0, rotated: false });
+  assert.deepEqual(destinationForPickup(item, { bySurface }), { kind: "grid", surface: "pocket-3", x: 0, y: 0, rotated: false });
   item.getFlag = () => ({ w: 2, h: 1 });
-  assert.throws(() => destinationForLoot(item, { bySurface }), /нет места/);
+  assert.throws(() => destinationForPickup(item, { bySurface }), /нет места/);
   const equipped = { id: "bag", w: 1, h: 2, occupants: [] };
-  assert.deepEqual(destinationForLoot(item, { bySurface, equipped }), { kind: "grid", surface: "bag", x: 0, y: 0, rotated: true });
+  assert.deepEqual(destinationForPickup(item, { bySurface, equipped }), { kind: "grid", surface: "bag", x: 0, y: 0, rotated: true });
 });
 
 test("loot lists carried bags as a unit and excludes non-physical actor data", () => {
@@ -34,5 +38,5 @@ test("loot lists carried bags as a unit and excludes non-physical actor data", (
   add("bag", "gear", { backpack: { id: "pack", w: 2, h: 2 } });
   add("inside", "gear", { placement: { surface: "pack", x: 0, y: 0 } });
   add("loose", "weapon");
-  assert.deepEqual(lootItems(actor).map(item => item.id), ["bag", "loose"]);
+  assert.deepEqual(topLevelItems(actor).map(item => item.id), ["bag", "loose"]);
 });

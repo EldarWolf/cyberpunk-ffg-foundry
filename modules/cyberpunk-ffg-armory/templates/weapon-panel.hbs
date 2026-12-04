@@ -5,14 +5,15 @@
   </div>
 {{/inline}}
 <section class="cp-ffg-panel" data-inventory-actor="{{actorUuid}}">
-  {{#if canLoot}}<button type="button" data-action="openLoot">Добыча</button>{{/if}}
+  {{#if canLoot}}<div class="cp-inventory-access"><button type="button" data-action="openLoot">Добыча</button><button type="button" data-action="openTrade">Торговля</button></div>{{/if}}
   {{#if canManageLoot}}
     <div class="cp-loot-controls">
       {{#if lootOpen}}
-        <button type="button" data-action="manageLoot">Закрыть доступ к добыче</button>
+        <button type="button" data-action="manageLoot">{{#if tradeOpen}}Закрыть торговлю{{else}}Закрыть доступ к добыче{{/if}}</button>
       {{else}}
         <button type="button" data-action="manageLoot" data-kind="stash">Открыть как схрон</button>
         <button type="button" data-action="manageLoot" data-kind="npc">Открыть добычу поверженного NPC</button>
+        <button type="button" data-action="manageLoot" data-kind="merchant">Открыть торговлю</button>
       {{/if}}
     </div>
   {{/if}}
@@ -108,4 +109,5 @@
     <button type="button" data-action="makeAmmoFixture">Создать тестовые патроны</button>
   {{/if}}
   {{#if canMakeLootFixtures}}<button type="button" data-action="makeLootFixtures">Создать тестовые источники добычи</button>{{/if}}
+  {{#if canMakeMerchantFixture}}<button type="button" data-action="makeMerchantFixture">Создать тестового торговца</button>{{/if}}
 </section>

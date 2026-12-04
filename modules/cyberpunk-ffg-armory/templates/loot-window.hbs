@@ -1,4 +1,5 @@
 <section class="cp-loot-window" aria-busy="{{#if busy}}true{{else}}false{{/if}}">
+  {{#if trade}}<p class="cp-trade-wallet">Кредиты FFG <strong>{{credits}}</strong></p>{{/if}}
   {{#if sources.length}}
     <div class="cp-loot-sources" aria-label="Источники добычи">
       {{#each sources}}
@@ -8,22 +9,28 @@
       {{/each}}
     </div>
   {{else}}
-    <p>Пока нет открытых источников добычи.</p>
+    {{#if trade}}<p>Пока нет открытых торговцев.</p>{{else}}<p>Пока нет открытых источников добычи.</p>{{/if}}
   {{/if}}
   {{#if selected}}
+    {{#if trade}}
+      <div class="cp-trade-tabs">
+        <button type="button" data-action="showBuy" aria-pressed="{{#if selling}}false{{else}}true{{/if}}" {{#if busy}}disabled{{/if}}>Покупка</button>
+        <button type="button" data-action="showSell" aria-pressed="{{selling}}" {{#if busy}}disabled{{/if}}>Продажа</button>
+      </div>
+    {{/if}}
     {{#if items.length}}
-      <ul class="cp-loot-items" aria-label="Добыча из {{selected.name}}">
+      <ul class="cp-loot-items" aria-label="{{#if trade}}{{#if selling}}Мои вещи{{else}}Товары {{selected.name}}{{/if}}{{else}}Добыча из {{selected.name}}{{/if}}">
         {{#each items}}
           <li>
             <img src="{{img}}" alt="">
-            <div><strong>{{name}}</strong><small>{{#if backpack}}Рюкзак{{else}}{{w}}×{{h}}{{/if}}{{#if quantity}} · {{quantity}} шт.{{/if}}</small></div>
-            <button type="button" data-action="take" data-item-id="{{id}}" aria-label="Забрать {{name}}" {{#if ../busy}}disabled{{/if}}>Забрать</button>
+            <div><strong>{{name}}</strong><small>{{#if backpack}}Рюкзак{{else}}{{w}}×{{h}}{{/if}}{{#if quantity}} · {{quantity}} шт.{{/if}}{{#if ../trade}} · {{price}} кр./шт.{{/if}}</small></div>
+            <button type="button" data-action="{{../action}}" data-item-id="{{id}}" aria-label="{{../verb}} {{name}}" {{#if ../busy}}disabled{{/if}}>{{../verb}}</button>
           </li>
         {{/each}}
       </ul>
     {{else}}
-      {{#unless busy}}{{#unless status}}<p>Здесь ничего не осталось.</p>{{/unless}}{{/unless}}
+      {{#unless busy}}{{#unless status}}<p>{{#if trade}}Нет доступных позиций.{{else}}Здесь ничего не осталось.{{/if}}</p>{{/unless}}{{/unless}}
     {{/if}}
   {{/if}}
-  {{#if busy}}<p role="status">Проверяю добычу…</p>{{else}}{{#if status}}<p role="status">{{status}}</p>{{/if}}{{/if}}
+  {{#if busy}}<p role="status">{{#if trade}}Проверяю торговое предложение…{{else}}Проверяю добычу…{{/if}}</p>{{else}}{{#if status}}<p role="status">{{status}}</p>{{/if}}{{/if}}
 </section>

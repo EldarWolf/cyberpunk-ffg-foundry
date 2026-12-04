@@ -47,6 +47,31 @@ export function snapshot(actor) {
   return { actorUuid: actor.uuid, bySurface, backpacks, loose, equipped: backpacks.find(surface => physical(surface.item).worn) };
 }
 
+export function topLevelItems(actor) {
+  const contents = new Set(snapshot(actor).backpacks.flatMap(bag => bag.occupants.map(entry => entry.id)));
+  return Array.from(actor.items).filter(item => physicalItem(item) && !contents.has(item.id));
+}
+
+export function destinationForPickup(item, state) {
+  const data = physical(item);
+  if (data.backpack) return { kind: "loose" };
+  const surfaces = pockets.map(({ id }) => state.bySurface.get(id));
+  if (state.equipped) surfaces.push(state.equipped);
+  for (const surface of surfaces) {
+    for (const rotated of data.w === data.h ? [false] : [false, true]) {
+      const size = footprint(data, rotated);
+      for (let y = 0; y + size.h <= surface.h; y++) {
+        for (let x = 0; x + size.w <= surface.w; x++) {
+          if (canPlace(surface, surface.occupants, { x, y, ...size })) {
+            return { kind: "grid", surface: surface.id, x, y, rotated };
+          }
+        }
+      }
+    }
+  }
+  throw new Error("В карманах и надетом рюкзаке нет места для этой вещи.");
+}
+
 export function placementFor(item, state, destination) {
   const data = physical(item);
   if (destination.kind === "equip") {
@@ -110,25 +135,44 @@ export function moveItem(item, target, destination) {
   return writeInventory(() => moveItemNow(item, target, destination));
 }
 
-// Call inside writeInventory when the caller must validate another document before moving the item.
-export async function moveItemNow(item, target, destination) {
+function requireTransferAccess(item, target) {
   const source = item?.actor;
   if (!source?.items.has(item.id) || !item.isOwner || !source.isOwner || !target?.isOwner) {
     throw new Error("Для перемещения нужен доступ к обоим персонажам и предмету.");
   }
+  return source;
+}
+
+export function itemTransferOperations(item, target, destination, { single = false } = {}) {
+  const source = requireTransferAccess(item, target);
   const targetState = snapshot(target);
   const placement = placementFor(item, targetState, destination);
-  if (source.uuid === target.uuid) return item.setFlag(moduleId, "inventory", placement);
-
   const data = physical(item);
   if (data.backpack && targetState.bySurface.has(data.backpack.id)) throw new Error("У получателя уже есть экземпляр этого рюкзака.");
+  const record = transferredData(item, placement);
+  if (single && record.system?.equippable) record.system.equippable.equipped = false;
+  const quantity = Number(item.system?.quantity?.value ?? 1);
+  if (single && quantity > 1 && !data.backpack) {
+    record.system.quantity.value = 1;
+    return [
+      { action: "create", documentName: "Item", parent: target, data: [record] },
+      { action: "update", documentName: "Item", parent: source, updates: [{ _id: item.id, "system.quantity.value": quantity - 1 }] },
+    ];
+  }
   const contents = data.backpack ? snapshot(source).bySurface.get(data.backpack.id).occupants : [];
-  const records = [transferredData(item, placement), ...contents.map(entry => transferredData(entry.item))];
+  const records = [record, ...contents.map(entry => transferredData(entry.item))];
   const ids = [item.id, ...contents.map(entry => entry.id)];
-  const result = await foundry.documents.modifyBatch([
+  return [
     { action: "create", documentName: "Item", parent: target, data: records },
     { action: "delete", documentName: "Item", parent: source, ids },
-  ]);
+  ];
+}
+
+// Call inside writeInventory when the caller must validate another document before moving the item.
+export async function moveItemNow(item, target, destination) {
+  const source = requireTransferAccess(item, target);
+  if (source.uuid === target.uuid) return item.setFlag(moduleId, "inventory", placementFor(item, snapshot(target), destination));
+  const result = await foundry.documents.modifyBatch(itemTransferOperations(item, target, destination));
   if (!result?.[0]?.[0]) throw new Error("Foundry отклонил передачу. Проверь доступ к предметам.");
   return result[0][0];
 }

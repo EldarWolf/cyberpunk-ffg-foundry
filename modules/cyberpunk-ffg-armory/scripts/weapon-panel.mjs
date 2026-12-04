@@ -10,6 +10,7 @@ import { askForRecipient, openGridEditor } from "./grid-editor.mjs";
 import { registerInventoryDrag } from "./inventory-dnd.mjs";
 import { availableSources, canBeLootSource, makeLootFixtures, requestLoot } from "./loot.mjs";
 import { lootDirectoryChanged } from "./loot-window.mjs";
+import { makeMerchantFixture } from "./merchant.mjs";
 
 function itemView(item) {
   const data = physical(item);
@@ -49,6 +50,9 @@ export function registerWeaponPanels(DockedPanel, openWorkbench, openLootWindow)
         async openLoot() {
           await openLootWindow(this.actor);
         },
+        async openTrade() {
+          await openLootWindow(this.actor, true);
+        },
         async manageLoot(_event, button) {
           try {
             await requestLoot("manage", { source: this.actor.uuid, kind: button.dataset.kind || null });
@@ -58,6 +62,10 @@ export function registerWeaponPanels(DockedPanel, openWorkbench, openLootWindow)
         },
         async makeLootFixtures() {
           await makeLootFixtures();
+          await this.render();
+        },
+        async makeMerchantFixture() {
+          await makeMerchantFixture();
           await this.render();
         },
         async makeGridFixture() {
@@ -153,12 +161,14 @@ export function registerWeaponPanels(DockedPanel, openWorkbench, openLootWindow)
       const inventory = snapshot(this.actor);
       const groups = [{ isPockets: true, surfaces: pockets.map(pocket => surfaceView(inventory.bySurface.get(pocket.id))) }];
       if (inventory.backpacks.length) groups.push({ surfaces: inventory.backpacks.map(surfaceView) });
+      const source = availableSources().find(entry => entry.uuid === this.actor.uuid);
       return {
         ...context, weapons, groups,
         actorUuid: this.actor.uuid,
         canLoot: this.actor.type === "character",
         canManageLoot: game.user.isGM && canBeLootSource(this.actor),
-        lootOpen: availableSources().some(entry => entry.uuid === this.actor.uuid),
+        lootOpen: Boolean(source), tradeOpen: source?.kind === "merchant",
+        canMakeMerchantFixture: game.user.isGM && this.actor.type === "character" && !game.actors.some(actor => actor.name === "QA — Торговец"),
         canMakeLootFixtures: game.user.isGM && this.actor.type === "character"
           && !["QA — Схрон", "QA — Караульный"].every(name => game.actors.some(actor => actor.name === name)),
         loose: inventory.loose.map(itemView),
