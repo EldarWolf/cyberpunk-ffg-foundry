@@ -40,6 +40,10 @@
   margin-top: 0;
 }
 
+.cp-magazine { margin: 0; }
+.cp-weapon-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.cp-weapon-actions button[data-action="attack"] { flex: 1; }
+
 .cp-ffg-panel {
   --cell: 34px;
   --cp-grid-line: var(--color-border-light-secondary, #61666d);
@@ -137,7 +141,18 @@
   inset: auto 0 0 auto;
   z-index: 1;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   opacity: 0;
+  pointer-events: none;
+}
+
+.cp-stock {
+  position: absolute;
+  inset: 0.1rem auto auto 0.1rem;
+  line-height: 1;
+  font-size: 0.65rem;
+  background: var(--color-warm-5, #24262d);
   pointer-events: none;
 }
 

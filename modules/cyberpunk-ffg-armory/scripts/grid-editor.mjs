@@ -1,12 +1,12 @@
 import { editPhysical, moveItem, physical } from "./inventory.mjs";
 
-function escapeHtml(value) {
+export function escapeHtml(value) {
   const span = document.createElement("span");
   span.textContent = String(value);
-  return span.innerHTML;
+  return span.innerHTML.replaceAll('"', "&quot;");
 }
 
-async function submitInventoryChange(operation) {
+export async function submitInventoryChange(operation) {
   try {
     return await operation();
   } catch (error) {

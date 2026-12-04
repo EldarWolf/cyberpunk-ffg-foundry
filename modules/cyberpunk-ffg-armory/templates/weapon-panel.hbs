@@ -29,9 +29,11 @@
               {{#each surface.items as |tile|}}
                 <div class="cp-grid-item {{#if tile.rotated}}cp-rotated{{/if}}" data-inventory-item="{{tile.id}}" data-item-name="{{tile.name}}" title="{{tile.name}}" style="{{tile.style}}">
                   <img src="{{tile.img}}" alt="{{tile.name}}" draggable="false">
+                  {{#if tile.ammo}}<span class="cp-stock">{{tile.ammo.quantity}}</span>{{/if}}
                   <div class="cp-tile-actions">
                     <button type="button" data-action="rotateItem" data-item-id="{{tile.id}}" title="Повернуть" aria-label="Повернуть {{tile.name}}"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
                     <button type="button" data-action="editGrid" data-item-id="{{tile.id}}" title="Размер предмета" aria-label="Размер {{tile.name}}"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button>
+                    {{#if tile.canEditAmmo}}<button type="button" data-action="editAmmo" data-item-id="{{tile.id}}" title="Настроить патроны" aria-label="Патроны {{tile.name}}"><i class="fas fa-bolt" aria-hidden="true"></i></button>{{/if}}
                   </div>
                 </div>
               {{/each}}
@@ -45,8 +47,9 @@
     <h2 class="cp-inventory-heading">Вне сетки</h2>
     {{#each loose as |item|}}
       <div class="cp-loose-item" data-inventory-item="{{item.id}}" data-item-name="{{item.name}}">
-        <img src="{{item.img}}" alt="" draggable="false"><span>{{item.name}}</span>
+        <img src="{{item.img}}" alt="" draggable="false"><span>{{item.name}}{{#if item.ammo}} · {{item.ammo.quantity}} шт.{{/if}}</span>
         <button type="button" data-action="editGrid" data-item-id="{{item.id}}" title="Размер предмета" aria-label="Размер {{item.name}}"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button>
+        {{#if item.canEditAmmo}}<button type="button" data-action="editAmmo" data-item-id="{{item.id}}" title="Настроить патроны" aria-label="Патроны {{item.name}}"><i class="fas fa-bolt" aria-hidden="true"></i></button>{{/if}}
       </div>
     {{/each}}
   </section>
@@ -61,15 +64,25 @@
           {{#each weapon.profiles as |profile|}}
             <button type="button" data-action="selectProfile" data-item-id="{{weapon.id}}" data-profile-id="{{profile.id}}" aria-pressed="{{profile.active}}">
               <span>{{profile.label}}</span>
-              <span>{{profile.skill}}{{#if profile.loaded}} · {{profile.loaded.rounds}} патр.{{/if}}</span>
+            <span>{{profile.skill}}</span>
             </button>
           {{/each}}
         </div>
-        <button type="button" class="cp-ffg-attack" data-action="attack" data-item-id="{{weapon.id}}">Атака</button>
+        {{#if weapon.magazine}}
+          <p class="cp-magazine">{{#if weapon.magazine.label}}{{weapon.magazine.label}}{{else}}Магазин{{/if}} · {{weapon.magazine.rounds}}/{{weapon.magazine.capacity}}</p>
+        {{/if}}
+        <div class="cp-weapon-actions">
+          <button type="button" class="cp-ffg-attack" data-action="attack" data-item-id="{{weapon.id}}">Атака</button>
+          {{#if weapon.magazine}}<button type="button" data-action="reload" data-item-id="{{weapon.id}}">Перезарядить</button>{{/if}}
+          {{#if ../canEditMagazine}}<button type="button" data-action="editMagazine" data-item-id="{{weapon.id}}" title="Настроить магазин профиля" aria-label="Настроить магазин профиля"><i class="fas fa-gear" aria-hidden="true"></i></button>{{/if}}
+        </div>
       </article>
     {{/each}}
   {{/if}}
   {{#if canCreateFixture}}
     <button type="button" data-action="makeFixture">Создать тестовое оружие</button>
+  {{/if}}
+  {{#if canCreateAmmoFixture}}
+    <button type="button" data-action="makeAmmoFixture">Создать тестовые патроны</button>
   {{/if}}
 </section>

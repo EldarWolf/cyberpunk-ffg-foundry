@@ -1,12 +1,20 @@
 import { attackWeapon } from "./attack.mjs";
-import { makeFixture, moduleId, weaponState } from "./profiles.mjs";
+import { ammunition, makeAmmoFixture, missingAmmoFixture } from "./ammo.mjs";
+import { openAmmoEditor, openMagazineEditor, openReload } from "./ammo-dialogs.mjs";
+import { activeProfile, fixtureAmmoFamily, magazineFor, makeFixture, moduleId, weaponState } from "./profiles.mjs";
 import { displayTrack, pockets } from "./grid.mjs";
-import { makeGridFixture, moveItem, physical, snapshot } from "./inventory.mjs";
+import { makeGridFixture, moveItem, physical, snapshot, writeInventory } from "./inventory.mjs";
 import { askForRecipient, openGridEditor } from "./grid-editor.mjs";
 import { registerInventoryDrag } from "./inventory-dnd.mjs";
 
 function itemView(item) {
-  return { id: item.id, name: item.name, img: item.img, rotated: Boolean(physical(item).placement?.rotated) };
+  const data = physical(item);
+  const ammo = ammunition(item);
+  return {
+    id: item.id, name: item.name, img: item.img, rotated: Boolean(data.placement?.rotated),
+    canEditAmmo: game.user.isGM && item.type === "gear" && !data.backpack,
+    ammo: ammo ? { quantity: item.system.quantity?.value ?? 0 } : null,
+  };
 }
 
 function surfaceView(surface) {
@@ -56,13 +64,25 @@ export function registerWeaponPanels(DockedPanel) {
           await makeFixture(this.actor);
           await this.render();
         },
+        async makeAmmoFixture() {
+          await makeAmmoFixture(this.actor);
+        },
+        async editAmmo(_event, target) {
+          await this.inventoryAction(target, openAmmoEditor);
+        },
+        async editMagazine(_event, target) {
+          await this.inventoryAction(target, openMagazineEditor);
+        },
+        async reload(_event, target) {
+          await this.inventoryAction(target, openReload);
+        },
         async selectProfile(_event, target) {
-          const item = this.actor.items.get(target.dataset.itemId);
-          const state = weaponState(item);
-          const activeId = target.dataset.profileId;
-          if (!state?.profiles.some(profile => profile.id === activeId)) return;
-          await item.setFlag(moduleId, "weapon", { ...state, activeId });
-          await this.render();
+          await this.inventoryAction(target, item => writeInventory(async () => {
+            const state = weaponState(item);
+            const activeId = target.dataset.profileId;
+            if (!state?.profiles.some(profile => profile.id === activeId)) return;
+            await item.setFlag(moduleId, "weapon", { ...state, activeId });
+          }));
         },
         async attack(_event, target) {
           await attackWeapon(this.actor.items.get(target.dataset.itemId));
@@ -90,9 +110,12 @@ export function registerWeaponPanels(DockedPanel) {
       const weapons = Array.from(this.actor.items).flatMap(item => {
         const state = weaponState(item);
         if (!state) return [];
+        const active = activeProfile(state);
+        const magazine = magazineFor(state, active);
         return [{
           id: item.id,
           name: item.name,
+          magazine: magazine && { ...magazine, rounds: active.loaded?.rounds ?? 0, label: active.loaded?.label },
           profiles: state.profiles.map(profile => ({
             ...profile,
             active: profile.id === state.activeId,
@@ -109,6 +132,9 @@ export function registerWeaponPanels(DockedPanel) {
         equipped: inventory.equipped && itemView(inventory.equipped.item),
         canCreateGrid: game.user.isGM && !inventory.backpacks.length,
         canCreateFixture: game.user.isGM && !weapons.length,
+        canEditMagazine: game.user.isGM,
+        canCreateAmmoFixture: game.user.isGM && weapons.some(weapon => weapon.magazine?.family === fixtureAmmoFamily)
+          && missingAmmoFixture(this.actor).length > 0,
       };
     }
 

@@ -1,4 +1,5 @@
 export const moduleId = "cyberpunk-ffg-armory";
+export const fixtureAmmoFamily = "qa-cell";
 
 export function weaponState(item) {
   if (item?.type !== "weapon") return null;
@@ -10,8 +11,14 @@ export function activeProfile(state) {
   return state.profiles.find(profile => profile.id === state.activeId);
 }
 
+export function magazineFor(state, profile) {
+  if (Object.hasOwn(profile, "magazine")) return profile.magazine;
+  if (state.fixture && profile.id === "primary") return { family: fixtureAmmoFamily, capacity: 6 };
+  return null;
+}
+
 export function makeShot(profile, result) {
-  const baseDamage = profile.damage + (profile.loaded?.damageBonus ?? 0);
+  const baseDamage = Math.max(0, profile.damage + (profile.loaded?.damageBonus ?? 0));
   return {
     profileId: profile.id,
     label: profile.label,
@@ -49,7 +56,7 @@ export async function makeFixture(actor) {
         activeId: "primary",
         profiles: [
           { id: "primary", label: "Основной", skill: "Ranged: Light", damage: 5, critical: 3,
-            loaded: { label: "Тестовые патроны", damageBonus: 2, rounds: 6 } },
+            magazine: { family: fixtureAmmoFamily, capacity: 6 } },
           { id: "blade", label: "Штык", skill: "Melee", damage: 4, critical: 3 },
         ],
       } },

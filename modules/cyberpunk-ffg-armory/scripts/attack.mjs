@@ -1,4 +1,5 @@
-import { activeProfile, makeShot, moduleId, spendShot, weaponState } from "./profiles.mjs";
+import { writeInventory } from "./inventory.mjs";
+import { activeProfile, magazineFor, makeShot, moduleId, spendShot, weaponState } from "./profiles.mjs";
 
 const inFlight = new Set();
 const statePath = `flags.${moduleId}.weapon`;
@@ -69,7 +70,7 @@ export async function attackWeapon(item, { route = "panel", upgradeType } = {}) 
   inFlight.add(item.uuid);
   try {
     const profile = activeProfile(initial);
-    if (profile.loaded && profile.loaded.rounds < 1) {
+    if ((profile.loaded || magazineFor(initial, profile)) && !(profile.loaded?.rounds > 0)) {
       ui.notifications.warn("В выбранном профиле закончились боеприпасы.");
       return;
     }
@@ -84,22 +85,24 @@ export async function attackWeapon(item, { route = "panel", upgradeType } = {}) 
     });
     if (!confirmed) return;
 
-    const current = weaponState(item);
-    if (!current || JSON.stringify(activeProfile(current)) !== JSON.stringify(profile)) {
-      ui.notifications.warn("Выбранный профиль изменился. Открой атаку заново.");
-      return;
-    }
-    const attackId = foundry.utils.randomID();
-    const roll = await new game.ffg.RollFFG(pool.renderDiceExpression(), {}, pool).evaluate();
-    const shot = makeShot(profile, roll.ffg);
-    const next = spendShot(current, profile, attackId);
-    const remaining = activeProfile(next).loaded?.rounds ?? null;
-    const chat = await roll.toMessage({
-      speaker: ChatMessage.getSpeaker({ actor: item.actor, token: item.actor.token }),
-      content: cardHtml(item, shot, remaining, route, defense),
-      flags: { [moduleId]: { result: { ...shot, attackId, itemUuid: item.uuid, route, defense, remaining } } },
-    }, { create: false });
-    return await commitResult(item, current, next, chat.toObject(), attackId);
+    return await writeInventory(async () => {
+      const current = weaponState(item);
+      if (!current || !item.actor.items.has(item.id) || JSON.stringify(activeProfile(current)) !== JSON.stringify(profile)) {
+        ui.notifications.warn("Выбранный профиль изменился. Открой атаку заново.");
+        return;
+      }
+      const attackId = foundry.utils.randomID();
+      const roll = await new game.ffg.RollFFG(pool.renderDiceExpression(), {}, pool).evaluate();
+      const shot = makeShot(profile, roll.ffg);
+      const next = spendShot(current, profile, attackId);
+      const remaining = activeProfile(next).loaded?.rounds ?? null;
+      const chat = await roll.toMessage({
+        speaker: ChatMessage.getSpeaker({ actor: item.actor, token: item.actor.token }),
+        content: cardHtml(item, shot, remaining, route, defense),
+        flags: { [moduleId]: { result: { ...shot, attackId, itemUuid: item.uuid, route, defense, remaining } } },
+      }, { create: false });
+      return commitResult(item, current, next, chat.toObject(), attackId);
+    });
   } catch (error) {
     console.error("Cyberpunk FFG Armory | Attack failed", error);
     ui.notifications.error(error.message);

@@ -5,7 +5,7 @@ const flagPath = `flags.${moduleId}.inventory`;
 const physicalTypes = new Set(["gear", "weapon", "armour"]);
 let pendingWrite = Promise.resolve();
 
-function enqueue(operation) {
+export function writeInventory(operation) {
   const task = pendingWrite.then(operation);
   pendingWrite = task.catch(() => undefined);
   return task;
@@ -76,7 +76,7 @@ function dimensions(values) {
 }
 
 export function editPhysical(item, size, grid) {
-  return enqueue(async () => {
+  return writeInventory(async () => {
     if (!physicalItem(item) || !item.isOwner || !item.actor?.isOwner) throw new Error("Нет доступа к предмету.");
     const old = physical(item);
     const state = snapshot(item.actor);
@@ -106,7 +106,7 @@ function transferredData(item, inventory) {
 }
 
 export function moveItem(item, target, destination) {
-  return enqueue(async () => {
+  return writeInventory(async () => {
     const source = item?.actor;
     if (!source?.items.has(item.id) || !item.isOwner || !source.isOwner || !target?.isOwner) {
       throw new Error("Для перемещения нужен доступ к обоим персонажам и предмету.");
