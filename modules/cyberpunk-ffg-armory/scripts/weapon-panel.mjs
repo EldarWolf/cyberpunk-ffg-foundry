@@ -8,6 +8,8 @@ import { displayTrack, pockets } from "./grid.mjs";
 import { makeGridFixture, moveItem, physical, snapshot, writeInventory } from "./inventory.mjs";
 import { askForRecipient, openGridEditor } from "./grid-editor.mjs";
 import { registerInventoryDrag } from "./inventory-dnd.mjs";
+import { availableSources, canBeLootSource, makeLootFixtures, requestLoot } from "./loot.mjs";
+import { lootDirectoryChanged } from "./loot-window.mjs";
 
 function itemView(item) {
   const data = physical(item);
@@ -33,7 +35,7 @@ function surfaceView(surface) {
   };
 }
 
-export function registerWeaponPanels(DockedPanel, openWorkbench) {
+export function registerWeaponPanels(DockedPanel, openWorkbench, openLootWindow) {
   const panels = new WeakMap();
   const openPanels = new Set();
   registerInventoryDrag(uuid => Array.from(openPanels).find(panel => panel.actor.uuid === uuid)?.actor);
@@ -44,6 +46,20 @@ export function registerWeaponPanels(DockedPanel, openWorkbench) {
       position: { width: 380, height: 600 },
       window: { title: "Инвентарь" },
       actions: {
+        async openLoot() {
+          await openLootWindow(this.actor);
+        },
+        async manageLoot(_event, button) {
+          try {
+            await requestLoot("manage", { source: this.actor.uuid, kind: button.dataset.kind || null });
+          } catch (error) {
+            ui.notifications.warn(error.message);
+          }
+        },
+        async makeLootFixtures() {
+          await makeLootFixtures();
+          await this.render();
+        },
         async makeGridFixture() {
           await makeGridFixture(this.actor);
         },
@@ -140,6 +156,11 @@ export function registerWeaponPanels(DockedPanel, openWorkbench) {
       return {
         ...context, weapons, groups,
         actorUuid: this.actor.uuid,
+        canLoot: this.actor.type === "character",
+        canManageLoot: game.user.isGM && canBeLootSource(this.actor),
+        lootOpen: availableSources().some(entry => entry.uuid === this.actor.uuid),
+        canMakeLootFixtures: game.user.isGM && this.actor.type === "character"
+          && !["QA — Схрон", "QA — Караульный"].every(name => game.actors.some(actor => actor.name === name)),
         loose: inventory.loose.map(itemView),
         equipped: inventory.equipped && itemView(inventory.equipped.item),
         canCreateGrid: game.user.isGM && !inventory.backpacks.length,
@@ -170,16 +191,6 @@ export function registerWeaponPanels(DockedPanel, openWorkbench) {
     return panel;
   }
 
-  Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
-    if (!sheet.actor?.isOwner) return;
-    buttons.unshift({
-      class: "cp-ffg-inventory-button",
-      icon: "fas fa-table-cells-large",
-      label: "Инвентарь",
-      onclick: () => openPanel(sheet),
-    });
-  });
-
   for (const hook of ["createItem", "updateItem", "deleteItem"]) {
     Hooks.on(hook, item => {
       for (const panel of openPanels) {
@@ -187,5 +198,8 @@ export function registerWeaponPanels(DockedPanel, openWorkbench) {
       }
     });
   }
+  Hooks.on(lootDirectoryChanged, () => {
+    for (const panel of openPanels) if (panel.rendered) void panel.render();
+  });
   return { openPanel };
 }

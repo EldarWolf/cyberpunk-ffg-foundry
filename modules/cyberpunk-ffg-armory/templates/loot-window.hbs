@@ -1,0 +1,29 @@
+<section class="cp-loot-window" aria-busy="{{#if busy}}true{{else}}false{{/if}}">
+  {{#if sources.length}}
+    <div class="cp-loot-sources" aria-label="Источники добычи">
+      {{#each sources}}
+        <button type="button" data-action="inspect" data-source-id="{{id}}" aria-pressed="{{selected}}" {{#if ../busy}}disabled{{/if}}>
+          <strong>{{name}}</strong><span>{{label}}</span>
+        </button>
+      {{/each}}
+    </div>
+  {{else}}
+    <p>Пока нет открытых источников добычи.</p>
+  {{/if}}
+  {{#if selected}}
+    {{#if items.length}}
+      <ul class="cp-loot-items" aria-label="Добыча из {{selected.name}}">
+        {{#each items}}
+          <li>
+            <img src="{{img}}" alt="">
+            <div><strong>{{name}}</strong><small>{{#if backpack}}Рюкзак{{else}}{{w}}×{{h}}{{/if}}{{#if quantity}} · {{quantity}} шт.{{/if}}</small></div>
+            <button type="button" data-action="take" data-item-id="{{id}}" aria-label="Забрать {{name}}" {{#if ../busy}}disabled{{/if}}>Забрать</button>
+          </li>
+        {{/each}}
+      </ul>
+    {{else}}
+      {{#unless busy}}{{#unless status}}<p>Здесь ничего не осталось.</p>{{/unless}}{{/unless}}
+    {{/if}}
+  {{/if}}
+  {{#if busy}}<p role="status">Проверяю добычу…</p>{{else}}{{#if status}}<p role="status">{{status}}</p>{{/if}}{{/if}}
+</section>

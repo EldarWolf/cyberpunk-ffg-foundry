@@ -1,5 +1,7 @@
 import { attackWeapon } from "./attack.mjs";
 import { installAttackRoutes } from "./entrypoints.mjs";
+import { registerLootDirectory, registerLootRequests } from "./loot.mjs";
+import { lootDirectoryChanged, registerLootWindow } from "./loot-window.mjs";
 import { moduleId } from "./profiles.mjs";
 import { registerWeaponPanels } from "./weapon-panel.mjs";
 import { registerWorkbench } from "./workbench.mjs";
@@ -8,6 +10,16 @@ const coreId = "cyberpunk-ffg-core";
 
 Hooks.once("init", () => {
   if (game.system.id !== "starwarsffg") return;
+  registerLootDirectory(() => Hooks.callAll(lootDirectoryChanged));
+  Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
+    if (!sheet.actor?.isOwner || !game.modules.get(coreId)?.active) return;
+    buttons.unshift({
+      class: "cp-ffg-inventory-button",
+      icon: "fas fa-table-cells-large",
+      label: "Инвентарь",
+      onclick: () => game.modules.get(moduleId).api?.openPanel(sheet),
+    });
+  });
   Hooks.on("hotbarDrop", (_bar, data, slot) => game.modules.get(moduleId).api?.onHotbarDrop(data, slot));
 });
 
@@ -20,7 +32,8 @@ Hooks.once("ready", () => {
     return;
   }
 
-  const { openPanel } = registerWeaponPanels(core.api.DockedPanel, registerWorkbench());
+  registerLootRequests();
+  const { openPanel } = registerWeaponPanels(core.api.DockedPanel, registerWorkbench(), registerLootWindow());
   const { onHotbarDrop } = installAttackRoutes();
   const stylesheet = document.createElement("link");
   stylesheet.rel = "stylesheet";

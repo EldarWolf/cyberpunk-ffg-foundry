@@ -5,6 +5,17 @@
   </div>
 {{/inline}}
 <section class="cp-ffg-panel" data-inventory-actor="{{actorUuid}}">
+  {{#if canLoot}}<button type="button" data-action="openLoot">Добыча</button>{{/if}}
+  {{#if canManageLoot}}
+    <div class="cp-loot-controls">
+      {{#if lootOpen}}
+        <button type="button" data-action="manageLoot">Закрыть доступ к добыче</button>
+      {{else}}
+        <button type="button" data-action="manageLoot" data-kind="stash">Открыть как схрон</button>
+        <button type="button" data-action="manageLoot" data-kind="npc">Открыть добычу поверженного NPC</button>
+      {{/if}}
+    </div>
+  {{/if}}
   <div class="cp-equip" data-inventory-drop="equip">
     {{#if equipped}}
       <div class="cp-bag-label" data-inventory-item="{{equipped.id}}" data-item-name="{{equipped.name}}"><i class="fas fa-backpack" aria-hidden="true"></i> {{equipped.name}}</div>
@@ -96,4 +107,5 @@
   {{#if canCreateAmmoFixture}}
     <button type="button" data-action="makeAmmoFixture">Создать тестовые патроны</button>
   {{/if}}
+  {{#if canMakeLootFixtures}}<button type="button" data-action="makeLootFixtures">Создать тестовые источники добычи</button>{{/if}}
 </section>

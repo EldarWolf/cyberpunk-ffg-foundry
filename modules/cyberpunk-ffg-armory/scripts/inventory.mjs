@@ -107,27 +107,30 @@ export function transferredData(item, inventory = physical(item)) {
 }
 
 export function moveItem(item, target, destination) {
-  return writeInventory(async () => {
-    const source = item?.actor;
-    if (!source?.items.has(item.id) || !item.isOwner || !source.isOwner || !target?.isOwner) {
-      throw new Error("Для перемещения нужен доступ к обоим персонажам и предмету.");
-    }
-    const targetState = snapshot(target);
-    const placement = placementFor(item, targetState, destination);
-    if (source.uuid === target.uuid) return item.setFlag(moduleId, "inventory", placement);
+  return writeInventory(() => moveItemNow(item, target, destination));
+}
 
-    const data = physical(item);
-    if (data.backpack && targetState.bySurface.has(data.backpack.id)) throw new Error("У получателя уже есть экземпляр этого рюкзака.");
-    const contents = data.backpack ? snapshot(source).bySurface.get(data.backpack.id).occupants : [];
-    const records = [transferredData(item, placement), ...contents.map(entry => transferredData(entry.item, physical(entry.item)))];
-    if (!foundry.documents.modifyBatch) throw new Error("Передача требует пакетной записи Foundry V14.");
-    const result = await foundry.documents.modifyBatch([
-      { action: "create", documentName: "Item", parent: target, data: records },
-      { action: "delete", documentName: "Item", parent: source, ids: [item.id, ...contents.map(entry => entry.id)] },
-    ]);
-    if (!result?.[0]?.[0]) throw new Error("Foundry отклонил передачу. Проверь доступ к предметам.");
-    return result[0][0];
-  });
+// Call inside writeInventory when the caller must validate another document before moving the item.
+export async function moveItemNow(item, target, destination) {
+  const source = item?.actor;
+  if (!source?.items.has(item.id) || !item.isOwner || !source.isOwner || !target?.isOwner) {
+    throw new Error("Для перемещения нужен доступ к обоим персонажам и предмету.");
+  }
+  const targetState = snapshot(target);
+  const placement = placementFor(item, targetState, destination);
+  if (source.uuid === target.uuid) return item.setFlag(moduleId, "inventory", placement);
+
+  const data = physical(item);
+  if (data.backpack && targetState.bySurface.has(data.backpack.id)) throw new Error("У получателя уже есть экземпляр этого рюкзака.");
+  const contents = data.backpack ? snapshot(source).bySurface.get(data.backpack.id).occupants : [];
+  const records = [transferredData(item, placement), ...contents.map(entry => transferredData(entry.item))];
+  const ids = [item.id, ...contents.map(entry => entry.id)];
+  const result = await foundry.documents.modifyBatch([
+    { action: "create", documentName: "Item", parent: target, data: records },
+    { action: "delete", documentName: "Item", parent: source, ids },
+  ]);
+  if (!result?.[0]?.[0]) throw new Error("Foundry отклонил передачу. Проверь доступ к предметам.");
+  return result[0][0];
 }
 
 export async function makeGridFixture(actor) {
