@@ -1,6 +1,8 @@
 import { attackWeapon } from "./attack.mjs";
 import { ammunition, makeAmmoFixture, missingAmmoFixture } from "./ammo.mjs";
 import { openAmmoEditor, openMagazineEditor, openReload } from "./ammo-dialogs.mjs";
+import { attachment, weaponSprite, weaponVisual } from "./attachments.mjs";
+import { openAttachmentEditor } from "./workbench.mjs";
 import { activeProfile, fixtureAmmoFamily, magazineFor, makeFixture, moduleId, weaponState } from "./profiles.mjs";
 import { displayTrack, pockets } from "./grid.mjs";
 import { makeGridFixture, moveItem, physical, snapshot, writeInventory } from "./inventory.mjs";
@@ -10,10 +12,13 @@ import { registerInventoryDrag } from "./inventory-dnd.mjs";
 function itemView(item) {
   const data = physical(item);
   const ammo = ammunition(item);
+  const state = weaponState(item);
   return {
     id: item.id, name: item.name, img: item.img, rotated: Boolean(data.placement?.rotated),
-    canEditAmmo: game.user.isGM && item.type === "gear" && !data.backpack,
+    canEditAmmo: game.user.isGM && item.type === "gear" && !data.backpack && !attachment(item),
+    canEditAttachment: game.user.isGM && ["gear", "itemattachment"].includes(item.type) && !data.backpack && !ammo,
     ammo: ammo ? { quantity: item.system.quantity?.value ?? 0 } : null,
+    sprite: state && weaponSprite(weaponVisual(item, state)),
   };
 }
 
@@ -28,7 +33,7 @@ function surfaceView(surface) {
   };
 }
 
-export function registerWeaponPanels(DockedPanel) {
+export function registerWeaponPanels(DockedPanel, openWorkbench) {
   const panels = new WeakMap();
   const openPanels = new Set();
   registerInventoryDrag(uuid => Array.from(openPanels).find(panel => panel.actor.uuid === uuid)?.actor);
@@ -69,6 +74,12 @@ export function registerWeaponPanels(DockedPanel) {
         },
         async editAmmo(_event, target) {
           await this.inventoryAction(target, openAmmoEditor);
+        },
+        async editAttachment(_event, target) {
+          await this.inventoryAction(target, openAttachmentEditor);
+        },
+        async workbench(_event, target) {
+          await this.inventoryAction(target, openWorkbench);
         },
         async editMagazine(_event, target) {
           await this.inventoryAction(target, openMagazineEditor);
@@ -115,6 +126,7 @@ export function registerWeaponPanels(DockedPanel) {
         return [{
           id: item.id,
           name: item.name,
+          sprite: weaponSprite(weaponVisual(item, state)),
           magazine: magazine && { ...magazine, rounds: active.loaded?.rounds ?? 0, label: active.loaded?.label },
           profiles: state.profiles.map(profile => ({
             ...profile,

@@ -201,3 +201,46 @@
 .cp-grid-editor label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 .cp-grid-editor input[type="number"] { width: 4.5rem; }
 .cp-grid-sample { margin-top: 0.4rem; }
+
+.cp-sprite {
+  position: relative;
+  isolation: isolate;
+}
+
+.cp-sprite img, .cp-grid-item .cp-sprite img, .cp-loose-item .cp-sprite img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  transform: none;
+  pointer-events: none;
+}
+
+.cp-grid-item .cp-sprite { position: absolute; inset: 1px; }
+.cp-grid-item.cp-rotated .cp-sprite { transform: rotate(90deg); }
+.cp-loose-item .cp-sprite { flex: 0 0 28px; height: 24px; }
+.cp-ffg-weapon > .cp-sprite { height: 88px; }
+
+.cp-workbench { display: grid; gap: 0.65rem; }
+.cyberpunk-ffg-workbench .window-content { overflow: auto; }
+.cp-workbench-stage {
+  width: 100%;
+  min-height: 120px;
+  max-height: 200px;
+  aspect-ratio: 32 / 15;
+  border-radius: 0.4rem;
+  background-color: #18212b;
+  background-image: linear-gradient(#ffffff0b 1px, transparent 1px), linear-gradient(90deg, #ffffff0b 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.cp-workbench-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.5rem; }
+.cp-workbench-slots label { display: grid; gap: 0.2rem; }
+.cp-workbench-slots select { width: 100%; }
+.cp-workbench-stats { margin: 0; text-align: center; }
+.cp-workbench-stats th:first-child { text-align: left; }
+.cp-workbench-actions, .cp-slot-checks { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.cp-workbench-actions button[data-action="apply"] { flex: 1; }
+.cp-attachment-form { display: grid; gap: 0.45rem; }
+.cp-attachment-form > label { display: grid; grid-template-columns: minmax(10rem, 1fr) 1fr; align-items: center; gap: 0.5rem; }

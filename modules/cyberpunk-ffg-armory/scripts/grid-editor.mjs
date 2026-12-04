@@ -15,6 +15,17 @@ export async function submitInventoryChange(operation) {
   }
 }
 
+export function promptForm(title, content, label, submit) {
+  return foundry.applications.api.DialogV2.wait({
+    window: { title }, content, rejectClose: false,
+    buttons: [
+      { action: "save", label, default: true, callback: (_event, button) =>
+        submitInventoryChange(() => submit(new FormData(button.form))) },
+      { action: "cancel", label: "Отмена" },
+    ],
+  });
+}
+
 export async function openGridEditor(item) {
   const data = physical(item);
   const number = (label, name, value) => `<label>${label}<input type="number" name="${name}" min="1" max="16" step="1" value="${value}" required></label>`;

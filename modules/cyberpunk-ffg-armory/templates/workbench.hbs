@@ -1,0 +1,28 @@
+<section class="cp-workbench">
+  <div class="cp-workbench-stage cp-sprite" role="img" aria-label="Спрайт оружия">
+    <img src="{{sprite.baseImage}}" alt="" draggable="false" data-layer="base">
+    {{#each sprite.layers}}<img src="{{src}}" alt="" draggable="false" data-layer="{{slot}}" title="{{name}}">{{/each}}
+  </div>
+  <div class="cp-workbench-slots">
+    {{#each slots}}
+      <label>{{label}} <select data-slot="{{key}}" {{#if ../stale}}disabled{{/if}}>
+        {{#each choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select></label>
+    {{/each}}
+  </div>
+  <table class="cp-workbench-stats" aria-label="Предпросмотр профилей">
+    <thead><tr><th>Профиль</th><th>Базовый урон</th><th>Крит</th><th>Усиление</th><th>Помеха</th></tr></thead>
+    <tbody>
+    {{#each profiles}}
+      <tr title="{{mods}}"><th scope="row">{{label}}</th><td>{{damage}}</td><td>{{critical}}</td><td>{{boost}}</td><td>{{setback}}</td></tr>
+    {{/each}}
+    </tbody>
+  </table>
+  {{#if stale}}<p>Сборка изменилась. Открой верстак заново.</p>{{/if}}
+  <footer class="cp-workbench-actions">
+    <button type="button" data-action="apply" {{#unless canApply}}disabled{{/unless}}>Применить</button>
+    <button type="button" data-action="cancel">Закрыть</button>
+    {{#if canSetup}}<button type="button" data-action="setup">Настройка слотов</button>{{/if}}
+    {{#if canMakeFixtures}}<button type="button" data-action="fixtures">Создать тестовые обвесы</button>{{/if}}
+  </footer>
+</section>

@@ -1,3 +1,4 @@
+import { effectiveProfile, weaponVisual } from "./attachments.mjs";
 import { writeInventory } from "./inventory.mjs";
 import { activeProfile, magazineFor, makeShot, moduleId, spendShot, weaponState } from "./profiles.mjs";
 
@@ -24,7 +25,8 @@ async function buildPool(actor, item, profile, upgradeType) {
   const pool = new DicePoolFFG({
     ...skill,
     ability: Math.max(characteristic.value, skill.rank),
-    setback: (skill.setback ?? 0) + status.setback + defense,
+    boost: Math.max(0, (skill.boost ?? 0) + profile.attachmentBoost),
+    setback: Math.max(0, (skill.setback ?? 0) + status.setback + defense + profile.attachmentSetback),
     difficulty: 2 + status.difficulty,
   });
   pool.upgrade(Math.min(characteristic.value, skill.rank) + (pool.upgrades ?? 0));
@@ -36,10 +38,11 @@ async function buildPool(actor, item, profile, upgradeType) {
 function cardHtml(item, shot, remaining, route, defense) {
   const damage = shot.damage === null ? "Промах" : `Урон: ${shot.damage}`;
   const rounds = remaining === null ? "" : `<p>Осталось боеприпасов: ${remaining}</p>`;
+  const attachments = shot.attachments?.length ? `<p>Обвесы: ${shot.attachments.map(html).join(", ")}</p>` : "";
   return `<section class="cp-ffg-result" data-route="${html(route)}" data-defense="${defense}"><h3>${html(item.name)} · ${html(shot.label)}</h3>
     <p>${html(shot.skill)}${shot.ammunition ? ` · ${html(shot.ammunition)}` : ""}</p>
     <p><strong>${damage}</strong> · базовый урон ${shot.baseDamage} · успехи ${shot.successes} · крит ${shot.critical}</p>
-    ${rounds}</section>`;
+    ${attachments}${rounds}</section>`;
 }
 
 async function commitResult(item, current, next, message, attackId) {
@@ -74,7 +77,8 @@ export async function attackWeapon(item, { route = "panel", upgradeType } = {}) 
       ui.notifications.warn("В выбранном профиле закончились боеприпасы.");
       return;
     }
-    const { pool, defense } = await buildPool(item.actor, item, profile, upgradeType);
+    const effective = effectiveProfile(profile, weaponVisual(item, initial).installed);
+    const { pool, defense } = await buildPool(item.actor, item, effective, upgradeType);
     const confirmed = await foundry.applications.api.DialogV2.confirm({
       window: { title: `Атака · ${item.name}` },
       content: `<p><strong>${html(profile.label)}</strong> · ${html(profile.skill)}</p>
@@ -87,13 +91,14 @@ export async function attackWeapon(item, { route = "panel", upgradeType } = {}) 
 
     return await writeInventory(async () => {
       const current = weaponState(item);
-      if (!current || !item.actor.items.has(item.id) || JSON.stringify(activeProfile(current)) !== JSON.stringify(profile)) {
-        ui.notifications.warn("Выбранный профиль изменился. Открой атаку заново.");
+      const currentProfile = current && effectiveProfile(activeProfile(current), weaponVisual(item, current).installed);
+      if (!item.actor.items.has(item.id) || JSON.stringify(currentProfile) !== JSON.stringify(effective)) {
+        ui.notifications.warn("Профиль или обвесы изменились. Открой атаку заново.");
         return;
       }
       const attackId = foundry.utils.randomID();
       const roll = await new game.ffg.RollFFG(pool.renderDiceExpression(), {}, pool).evaluate();
-      const shot = makeShot(profile, roll.ffg);
+      const shot = { ...makeShot(effective, roll.ffg), attachments: effective.attachmentNames };
       const next = spendShot(current, profile, attackId);
       const remaining = activeProfile(next).loaded?.rounds ?? null;
       const chat = await roll.toMessage({

@@ -112,7 +112,7 @@ function familyKey(value) {
 
 export function saveAmmoDefinition(item, family, bonus) {
   return writeInventory(async () => {
-    if (!game.user.isGM || !item.isOwner || item.type !== "gear" || physical(item).backpack) {
+    if (!game.user.isGM || !item.isOwner || item.type !== "gear" || physical(item).backpack || item.getFlag(moduleId, "attachment")?.slot) {
       throw new Error("Настройка патронов доступна ведущему для предметов снаряжения.");
     }
     const damageBonus = Number(bonus);

@@ -2,6 +2,7 @@ import { attackWeapon } from "./attack.mjs";
 import { installAttackRoutes } from "./entrypoints.mjs";
 import { moduleId } from "./profiles.mjs";
 import { registerWeaponPanels } from "./weapon-panel.mjs";
+import { registerWorkbench } from "./workbench.mjs";
 
 const coreId = "cyberpunk-ffg-core";
 
@@ -19,7 +20,7 @@ Hooks.once("ready", () => {
     return;
   }
 
-  const { openPanel } = registerWeaponPanels(core.api.DockedPanel);
+  const { openPanel } = registerWeaponPanels(core.api.DockedPanel, registerWorkbench());
   const { onHotbarDrop } = installAttackRoutes();
   const stylesheet = document.createElement("link");
   stylesheet.rel = "stylesheet";

@@ -2,7 +2,7 @@ import { canPlace, footprint, pockets } from "./grid.mjs";
 import { moduleId } from "./profiles.mjs";
 
 const flagPath = `flags.${moduleId}.inventory`;
-const physicalTypes = new Set(["gear", "weapon", "armour"]);
+const physicalTypes = new Set(["gear", "weapon", "armour", "itemattachment"]);
 let pendingWrite = Promise.resolve();
 
 export function writeInventory(operation) {
@@ -82,6 +82,7 @@ export function editPhysical(item, size, grid) {
     const state = snapshot(item.actor);
     const current = state.bySurface.get(old.backpack?.id);
     if (!grid && (old.worn || current?.occupants.length)) throw new Error("Сначала сними и освободи рюкзак.");
+    if (grid && item.getFlag(moduleId, "attachment")?.slot) throw new Error("Обвес нельзя использовать как рюкзак.");
     if (grid && old.placement) throw new Error("Сначала перемести предмет за пределы сетки.");
     const next = { ...old, ...dimensions(size) };
     const placed = old.placement && state.bySurface.get(old.placement.surface);
@@ -96,7 +97,7 @@ export function editPhysical(item, size, grid) {
   });
 }
 
-function transferredData(item, inventory) {
+export function transferredData(item, inventory = physical(item)) {
   const data = item.toObject();
   delete data._id;
   delete data._stats;

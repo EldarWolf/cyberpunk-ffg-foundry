@@ -1,17 +1,6 @@
 import { ammunition, reloadOptions, reloadWeapon, saveAmmoDefinition, saveMagazine } from "./ammo.mjs";
-import { escapeHtml, submitInventoryChange } from "./grid-editor.mjs";
+import { escapeHtml, promptForm } from "./grid-editor.mjs";
 import { activeProfile, magazineFor, weaponState } from "./profiles.mjs";
-
-function promptForm(title, content, label, submit) {
-  return foundry.applications.api.DialogV2.wait({
-    window: { title }, content, rejectClose: false,
-    buttons: [
-      { action: "save", label, default: true, callback: (_event, button) =>
-        submitInventoryChange(() => submit(new FormData(button.form))) },
-      { action: "cancel", label: "Отмена" },
-    ],
-  });
-}
 
 const familyInput = value => `<label>Семейство патронов <input name="family" value="${escapeHtml(value ?? "")}" maxlength="40" required></label>`;
 
