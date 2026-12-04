@@ -1,4 +1,58 @@
-<section class="cp-ffg-panel">
+<section class="cp-ffg-panel" data-inventory-actor="{{actorUuid}}">
+  <div class="cp-equip" data-inventory-drop="equip">
+    {{#if equipped}}
+      <div class="cp-bag-label" data-inventory-item="{{equipped.id}}" data-item-name="{{equipped.name}}"><i class="fas fa-backpack" aria-hidden="true"></i> {{equipped.name}}</div>
+      <button type="button" data-action="removeBag" data-item-id="{{equipped.id}}">Снять рюкзак</button>
+    {{else}}
+      <span>Слот рюкзака</span>
+    {{/if}}
+  </div>
+  {{#each groups as |group|}}
+    {{#if group.isPockets}}<h2 class="cp-inventory-heading">Карманы</h2>{{/if}}
+    <div class="{{#if group.isPockets}}cp-pockets{{else}}cp-backpacks{{/if}}">
+      {{#each group.surfaces as |surface|}}
+        <section class="cp-surface">
+          {{#if surface.bag}}
+            <header class="cp-bag-header">
+              {{#if surface.bag.worn}}
+                <h2 class="cp-inventory-heading">{{surface.label}}</h2>
+              {{else}}
+                <h2 class="cp-inventory-heading cp-bag-label" data-inventory-item="{{surface.bag.id}}" data-item-name="{{surface.label}}">{{surface.label}}</h2>
+                <button type="button" data-action="equipBag" data-item-id="{{surface.bag.id}}">Надеть</button>
+              {{/if}}
+              <button type="button" data-action="editGrid" data-item-id="{{surface.bag.id}}" title="Редактор сетки" aria-label="Редактор сетки {{surface.label}}"><i class="fas fa-table-cells" aria-hidden="true"></i></button>
+              <button type="button" data-action="transferBag" data-item-id="{{surface.bag.id}}">Передать</button>
+            </header>
+          {{/if}}
+          <div class="cp-grid-scroll">
+            <div class="cp-grid" role="group" aria-label="{{surface.label}}" data-inventory-drop="grid" data-surface="{{surface.id}}" style="{{surface.style}}">
+              {{#each surface.items as |tile|}}
+                <div class="cp-grid-item {{#if tile.rotated}}cp-rotated{{/if}}" data-inventory-item="{{tile.id}}" data-item-name="{{tile.name}}" title="{{tile.name}}" style="{{tile.style}}">
+                  <img src="{{tile.img}}" alt="{{tile.name}}" draggable="false">
+                  <div class="cp-tile-actions">
+                    <button type="button" data-action="rotateItem" data-item-id="{{tile.id}}" title="Повернуть" aria-label="Повернуть {{tile.name}}"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+                    <button type="button" data-action="editGrid" data-item-id="{{tile.id}}" title="Размер предмета" aria-label="Размер {{tile.name}}"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button>
+                  </div>
+                </div>
+              {{/each}}
+            </div>
+          </div>
+        </section>
+      {{/each}}
+    </div>
+  {{/each}}
+  <section class="cp-loose" data-inventory-drop="loose">
+    <h2 class="cp-inventory-heading">Вне сетки</h2>
+    {{#each loose as |item|}}
+      <div class="cp-loose-item" data-inventory-item="{{item.id}}" data-item-name="{{item.name}}">
+        <img src="{{item.img}}" alt="" draggable="false"><span>{{item.name}}</span>
+        <button type="button" data-action="editGrid" data-item-id="{{item.id}}" title="Размер предмета" aria-label="Размер {{item.name}}"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button>
+      </div>
+    {{/each}}
+  </section>
+  {{#if canCreateGrid}}
+    <button type="button" data-action="makeGridFixture">Создать тестовый рюкзак и вещи</button>
+  {{/if}}
   {{#if weapons.length}}
     {{#each weapons as |weapon|}}
       <article class="cp-ffg-weapon">
@@ -14,8 +68,6 @@
         <button type="button" class="cp-ffg-attack" data-action="attack" data-item-id="{{weapon.id}}">Атака</button>
       </article>
     {{/each}}
-  {{else}}
-    <p>У персонажа пока нет профильного оружия.</p>
   {{/if}}
   {{#if canCreateFixture}}
     <button type="button" data-action="makeFixture">Создать тестовое оружие</button>

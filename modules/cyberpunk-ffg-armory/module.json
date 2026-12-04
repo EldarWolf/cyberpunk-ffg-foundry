@@ -2,7 +2,7 @@
   "id": "cyberpunk-ffg-armory",
   "title": "Cyberpunk FFG Armory",
   "description": "Inventory, weapon profiles, loot, and trading for Star Wars FFG.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "compatibility": {
     "minimum": "14"
   },
@@ -15,11 +15,11 @@
         "id": "cyberpunk-ffg-core",
         "type": "module",
         "manifest": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/latest/download/cyberpunk-ffg-core.json",
-        "compatibility": { "minimum": "0.1.0" }
+        "compatibility": { "minimum": "0.2.0" }
       }
     ]
   },
   "url": "https://github.com/EldarWolf/cyberpunk-ffg-foundry",
   "manifest": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/latest/download/cyberpunk-ffg-armory.json",
-  "download": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/download/v0.1.0/cyberpunk-ffg-armory.zip"
+  "download": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/download/v0.2.0/cyberpunk-ffg-armory.zip"
 }

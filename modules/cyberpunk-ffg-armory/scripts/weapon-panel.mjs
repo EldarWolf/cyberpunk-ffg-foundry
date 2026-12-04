@@ -1,16 +1,57 @@
 import { attackWeapon } from "./attack.mjs";
 import { makeFixture, moduleId, weaponState } from "./profiles.mjs";
+import { displayTrack, pockets } from "./grid.mjs";
+import { makeGridFixture, moveItem, physical, snapshot } from "./inventory.mjs";
+import { askForRecipient, openGridEditor } from "./grid-editor.mjs";
+import { registerInventoryDrag } from "./inventory-dnd.mjs";
+
+function itemView(item) {
+  return { id: item.id, name: item.name, img: item.img, rotated: Boolean(physical(item).placement?.rotated) };
+}
+
+function surfaceView(surface) {
+  const bag = surface.item;
+  return {
+    id: surface.id,
+    label: surface.label,
+    style: `--grid-w:${surface.w}; --grid-h:${surface.h}`,
+    bag: bag ? { ...itemView(bag), worn: Boolean(physical(bag).worn) } : null,
+    items: surface.occupants.map(entry => ({ ...itemView(entry.item), style: displayTrack(entry) })),
+  };
+}
 
 export function registerWeaponPanels(DockedPanel) {
   const panels = new WeakMap();
   const openPanels = new Set();
+  registerInventoryDrag(uuid => Array.from(openPanels).find(panel => panel.actor.uuid === uuid)?.actor);
 
   class WeaponPanel extends DockedPanel {
     static DEFAULT_OPTIONS = {
       classes: ["cyberpunk-ffg-weapon-panel"],
-      position: { width: 380, height: 480 },
+      position: { width: 380, height: 600 },
       window: { title: "Инвентарь" },
       actions: {
+        async makeGridFixture() {
+          await makeGridFixture(this.actor);
+        },
+        async editGrid(_event, target) {
+          await this.inventoryAction(target, item => openGridEditor(item));
+        },
+        async equipBag(_event, target) {
+          await this.inventoryAction(target, item => moveItem(item, this.actor, { kind: "equip" }));
+        },
+        async removeBag(_event, target) {
+          await this.inventoryAction(target, item => moveItem(item, this.actor, { kind: "loose" }));
+        },
+        async rotateItem(_event, target) {
+          await this.inventoryAction(target, item => {
+            const placement = physical(item).placement;
+            return moveItem(item, this.actor, { ...placement, kind: "grid", rotated: !placement?.rotated });
+          });
+        },
+        async transferBag(_event, target) {
+          await this.inventoryAction(target, item => askForRecipient(item));
+        },
         async makeFixture() {
           await makeFixture(this.actor);
           await this.render();
@@ -37,6 +78,13 @@ export function registerWeaponPanels(DockedPanel) {
       this.sheet = sheet;
     }
 
+    async inventoryAction(target, operation) {
+      const item = this.actor.items.get(target.dataset.itemId);
+      if (!item) return;
+      try { await operation(item); }
+      catch (error) { ui.notifications.warn(error.message); }
+    }
+
     async _prepareContext(options) {
       const context = await super._prepareContext(options);
       const weapons = Array.from(this.actor.items).flatMap(item => {
@@ -51,7 +99,17 @@ export function registerWeaponPanels(DockedPanel) {
           })),
         }];
       });
-      return { ...context, weapons, canCreateFixture: game.user.isGM && !weapons.length };
+      const inventory = snapshot(this.actor);
+      const groups = [{ isPockets: true, surfaces: pockets.map(pocket => surfaceView(inventory.bySurface.get(pocket.id))) }];
+      if (inventory.backpacks.length) groups.push({ surfaces: inventory.backpacks.map(surfaceView) });
+      return {
+        ...context, weapons, groups,
+        actorUuid: this.actor.uuid,
+        loose: inventory.loose.map(itemView),
+        equipped: inventory.equipped && itemView(inventory.equipped.item),
+        canCreateGrid: game.user.isGM && !inventory.backpacks.length,
+        canCreateFixture: game.user.isGM && !weapons.length,
+      };
     }
 
     async close(options) {
