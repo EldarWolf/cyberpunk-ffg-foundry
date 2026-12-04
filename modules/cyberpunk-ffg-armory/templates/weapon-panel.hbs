@@ -1,0 +1,23 @@
+<section class="cp-ffg-panel">
+  {{#if weapons.length}}
+    {{#each weapons as |weapon|}}
+      <article class="cp-ffg-weapon">
+        <h2>{{weapon.name}}</h2>
+        <div class="cp-ffg-profiles" aria-label="Профили оружия">
+          {{#each weapon.profiles as |profile|}}
+            <button type="button" data-action="selectProfile" data-item-id="{{weapon.id}}" data-profile-id="{{profile.id}}" aria-pressed="{{profile.active}}">
+              <span>{{profile.label}}</span>
+              <span>{{profile.skill}}{{#if profile.loaded}} · {{profile.loaded.rounds}} патр.{{/if}}</span>
+            </button>
+          {{/each}}
+        </div>
+        <button type="button" class="cp-ffg-attack" data-action="attack" data-item-id="{{weapon.id}}">Атака</button>
+      </article>
+    {{/each}}
+  {{else}}
+    <p>У персонажа пока нет профильного оружия.</p>
+  {{/if}}
+  {{#if canCreateFixture}}
+    <button type="button" data-action="makeFixture">Создать тестовое оружие</button>
+  {{/if}}
+</section>

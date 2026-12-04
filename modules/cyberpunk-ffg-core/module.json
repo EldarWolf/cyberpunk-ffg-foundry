@@ -2,7 +2,7 @@
   "id": "cyberpunk-ffg-core",
   "title": "Cyberpunk FFG Core",
   "description": "Shared infrastructure for Cyberpunk FFG modules.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "compatibility": {
     "minimum": "14"
   },
@@ -10,5 +10,5 @@
   "esmodules": ["scripts/core.mjs"],
   "url": "https://github.com/EldarWolf/cyberpunk-ffg-foundry",
   "manifest": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/latest/download/cyberpunk-ffg-core.json",
-  "download": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/download/v0.0.1/cyberpunk-ffg-core.zip"
+  "download": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/download/v0.1.0/cyberpunk-ffg-core.zip"
 }
