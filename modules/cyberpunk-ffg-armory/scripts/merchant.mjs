@@ -1,5 +1,8 @@
-import { destinationForPickup, itemTransferOperations, physical, physicalItem, snapshot, topLevelItems, writeInventory } from "./inventory.mjs";
+import { accessToSurface, containerData, descendants } from "./containers.mjs";
+import { destinationForPickup, firstFit, itemTransferOperations, physical, physicalItem, preflightInventoryBatch,
+  snapshot, writeInventory } from "./inventory.mjs";
 import { moduleId } from "./profiles.mjs";
+import { storageConfiguration } from "./storage.mjs";
 
 export const creditsPath = "system.stats.credits.value";
 const receiptFlag = "tradeReceipts";
@@ -15,29 +18,39 @@ export function creditsOf(actor) {
   return nonnegativeInteger(actor.system?.stats?.credits?.value);
 }
 
-function tradeItem(item, side) {
+function tradeItem(item, state, side, rates) {
   if (!physicalItem(item)) return null;
-  const { w, h, backpack } = physical(item);
+  if ((item._source?.flags ?? item.flags)?.["cm-core"]?.currency?.id === "credits") return null;
+  const data = physical(item);
+  const { w, h, backpack, equippedSlot, worn } = data;
+  const surface = state.bySurface.get(data.placement?.surface);
+  if (surface && !accessToSurface(state, surface).allowed) return null;
   const quantity = nonnegativeInteger(item.system?.quantity?.value ?? 1);
   const basePrice = nonnegativeInteger(item.system?.price?.value);
   if (!quantity || basePrice === null || (backpack && quantity !== 1)) return null;
+  const buy = side === "buy";
+  const price = (buy ? Math.ceil : Math.floor)(basePrice * (buy ? rates.buyPercent : rates.sellPercent) / 100);
+  if (!Number.isSafeInteger(price)) return null;
+  const contentsCount = containerData(data) ? descendants(state, item).length : 0;
   return { id: item.id, name: item.name, img: item.img, w, h, backpack: Boolean(backpack), quantity,
-    price: side === "buy" ? basePrice : Math.floor(basePrice / 2) };
+    type: item.type, price, contentsCount, equipped: Boolean(equippedSlot || worn || item.system?.equippable?.equipped) };
 }
 
-function tradeEntries(merchant, buyer, side) {
-  const items = side === "buy" ? topLevelItems(merchant) : Array.from(buyer.items);
-  return items.flatMap(item => {
-    const entry = tradeItem(item, side);
+function tradeEntries(merchant, buyer, side, config) {
+  const actor = side === "buy" ? merchant : buyer;
+  const state = snapshot(actor);
+  const rates = storageConfiguration(config ?? merchant.getFlag?.(moduleId, "storage"));
+  return Array.from(state.items.values()).flatMap(item => {
+    const entry = tradeItem(item, state, side, rates);
     return entry ? [{ item, entry }] : [];
   });
 }
 
-export function merchantSnapshot(merchant, buyer) {
+export function merchantSnapshot(merchant, buyer, config) {
   return {
     credits: creditsOf(buyer),
-    stock: tradeEntries(merchant, buyer, "buy").map(({ entry }) => entry),
-    inventory: tradeEntries(merchant, buyer, "sell").map(({ entry }) => entry),
+    stock: tradeEntries(merchant, buyer, "buy", config).map(({ entry }) => entry),
+    inventory: tradeEntries(merchant, buyer, "sell", config).map(({ entry }) => entry),
   };
 }
 
@@ -53,14 +66,19 @@ function walletUpdate(buyer, balance, receipts) {
   }] };
 }
 
-export function planTrade(merchant, buyer, request) {
+export function planTrade(merchant, buyer, request, config) {
   const side = request.action;
+  if (side !== "buy" && side !== "sell") throw new Error("Неизвестный тип сделки.");
   const receipts = buyer.getFlag(moduleId, receiptFlag) ?? [];
   if (receipts.includes(request.id)) return [];
-  const trade = tradeEntries(merchant, buyer, side).find(({ entry }) => entry.id === request.item);
+  const trade = tradeEntries(merchant, buyer, side, config).find(({ entry }) => entry.id === request.item);
   if (!trade) throw new Error("Этот товар больше недоступен.");
   const { item, entry } = trade;
   if (entry.price !== request.price) throw new Error("Цена изменилась. Проверь торговое предложение и подтверди его заново.");
+  if (entry.contentsCount) throw new Error("Сначала освободи контейнер.");
+  if (side === "sell" && entry.equipped && request.confirmedEquipped !== true) {
+    throw new Error("Подтверди продажу экипированной вещи.");
+  }
   const credits = creditsOf(buyer);
   if (credits === null) throw new Error("Баланс кредитов FFG недоступен.");
   const buying = side === "buy";
@@ -70,7 +88,7 @@ export function planTrade(merchant, buyer, request) {
   const target = buying ? buyer : merchant;
   const destination = buying
     ? (entry.backpack ? { kind: "equip" } : destinationForPickup(item, snapshot(buyer)))
-    : { kind: "loose" };
+    : firstFit(item, snapshot(merchant), { storage: true }) ?? { kind: "loose" };
   return [
     ...itemTransferOperations(item, target, destination, { single: true }),
     walletUpdate(buyer, balance, [...receipts.slice(-63), request.id]),
@@ -78,11 +96,39 @@ export function planTrade(merchant, buyer, request) {
 }
 
 // The authority calls this while holding the inventory write queue.
-export async function executeTrade(merchant, buyer, request) {
-  const operations = planTrade(merchant, buyer, request);
+export async function executeTrade(merchant, buyer, request, config) {
+  const operations = planTrade(merchant, buyer, request, config);
   if (!operations.length) return;
+  const [delivery, debit] = operations;
+  const source = debit.parent;
+  const originals = (debit.ids ?? debit.updates.map(update => update._id)).map(id => source.items.get(id).toObject());
+  const priorBalance = creditsOf(buyer);
+  const priorReceipts = buyer.getFlag(moduleId, receiptFlag) ?? [];
+  const expected = await preflightInventoryBatch(operations, "Foundry отклонил сделку до записи.");
   const result = await foundry.documents.modifyBatch(operations);
-  if (!result?.[0]?.[0]) throw new Error("Foundry отклонил сделку.");
+  if (expected.every((count, i) => result?.[i]?.length === count)) return;
+
+  const missing = originals.filter(record => !source.items.has(record._id));
+  if (missing.length) {
+    await source.createEmbeddedDocuments("Item", missing, { keepId: true });
+    if (missing.some(record => !source.items.has(record._id))) {
+      throw new Error("Сделка прервалась. Копии предметов сохранены для восстановления ведущим.");
+    }
+  }
+  const oldQuantities = originals.filter(record => source.items.get(record._id)?.system.quantity?.value !== record.system.quantity?.value);
+  if (oldQuantities.length) {
+    await source.updateEmbeddedDocuments("Item", oldQuantities.map(record =>
+      ({ _id: record._id, "system.quantity.value": record.system.quantity.value })));
+  }
+  if (result?.[2]?.length) await foundry.documents.modifyBatch([walletUpdate(buyer, priorBalance, priorReceipts)]);
+  const delivered = (result?.[0] ?? []).filter(item => item.actor?.uuid === delivery.parent.uuid && delivery.parent.items.has(item.id));
+  if (delivered.length) await delivery.parent.deleteEmbeddedDocuments("Item", delivered.map(item => item.id), { cpInventoryTransfer: true });
+  if (creditsOf(buyer) !== priorBalance || (buyer.getFlag(moduleId, receiptFlag) ?? []).includes(request.id)
+    || delivered.some(item => delivery.parent.items.has(item.id))
+    || originals.some(record => source.items.get(record._id)?.system.quantity?.value !== record.system.quantity?.value)) {
+    throw new Error("Сделка прервалась. Ведущему нужно проверить баланс и предметы участников.");
+  }
+  throw new Error("Foundry отклонил сделку. Исходные предметы и баланс восстановлены.");
 }
 
 export function makeMerchantFixture() {

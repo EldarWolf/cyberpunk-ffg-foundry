@@ -10,7 +10,9 @@ function actor(id, credits, receipts = []) {
   const items = new Map();
   items[Symbol.iterator] = items.values;
   return { id, uuid: `Actor.${id}`, isOwner: true, items,
-    system: { stats: { credits: { value: credits } } }, getFlag: () => receipts };
+    system: { stats: { credits: { value: credits } } },
+    getFlag: (_module, key) => key === "tradeReceipts" ? receipts : undefined,
+  };
 }
 
 function gear(owner, id, price, quantity, inventory = {}) {
@@ -30,7 +32,8 @@ function stubFoundry(t) {
     object.flags[moduleId].inventory = value;
   } }, documents: { async modifyBatch(operations) {
     batches.push(operations);
-    return [[{ id: "created-item" }]];
+    return operations.map(operation => (operation.data ?? operation.updates ?? operation.ids)
+      .map(() => ({ id: "changed-document" })));
   } } };
   t.after(() => delete globalThis.foundry);
   return batches;
@@ -42,8 +45,9 @@ test("one purchase stocks a pocket, decrements merchant stock and debits FFG in 
   const buyer = actor("buyer", 200);
   gear(merchant, "cable", 40, 3);
   await executeTrade(merchant, buyer, buy);
-  assert.equal(batches.length, 1);
-  const [delivery, stock, credits] = batches[0];
+  assert.equal(batches.length, 2);
+  assert.ok(batches[0].every(operation => operation.dryRun));
+  const [delivery, stock, credits] = batches[1];
   assert.equal(delivery.parent, buyer);
   assert.equal(delivery.data[0].system.quantity.value, 1);
   assert.equal(delivery.data[0].flags[moduleId].inventory.placement.surface, "pocket-1");
@@ -91,4 +95,66 @@ test("an unlinked buyer's wallet update addresses the token delta rather than th
   assert.equal(wallet.documentName, "Token");
   assert.equal(wallet.parent, buyer.token.parent);
   assert.equal(wallet.updates[0][`delta.${creditsPath}`], 160);
+});
+
+test("merchant rates round each side and a non-empty container stays outside the deal", t => {
+  stubFoundry(t);
+  const merchant = actor("shop", 0);
+  const buyer = actor("buyer", 200);
+  const storage = { w: 6, h: 4, buyPercent: 150, sellPercent: 25 };
+  merchant.getFlag = (_module, key) => key === "storage" ? storage : undefined;
+  gear(merchant, "cable", 41, 4);
+  const legacyCredits = gear(merchant, "legacy-credits", 1, 10);
+  legacyCredits._source = { flags: { "cm-core": { currency: { id: "credits", templateUuid: null } } } };
+  gear(merchant, "case", 50, 1, { backpack: { id: "inside", w: 2, h: 2 } });
+  gear(merchant, "content", 60, 1, { placement: { surface: "inside", x: 0, y: 0 } });
+  const vest = gear(buyer, "vest", 91, 1, { equippedSlot: "armour" });
+  assert.equal(merchantSnapshot(merchant, buyer).stock.find(item => item.id === "cable").price, 62);
+  assert.ok(!merchantSnapshot(merchant, buyer).stock.some(item => item.id === legacyCredits.id));
+  assert.equal(merchantSnapshot(merchant, buyer).inventory[0].price, 22);
+  assert.throws(() => planTrade(merchant, buyer, { ...buy, item: "case", price: 75 }), /освободи контейнер/);
+  const sale = { id: "sale", item: vest.id, action: "sell", price: 22 };
+  assert.throws(() => planTrade(merchant, buyer, sale), /Подтверди продажу/);
+  const [delivery] = planTrade(merchant, buyer, { ...sale, confirmedEquipped: true });
+  assert.equal(delivery.data[0].flags[moduleId].inventory.placement.surface, "storage");
+});
+
+test("a native operation veto aborts before any purchase writes", async t => {
+  const batches = stubFoundry(t);
+  const merchant = actor("shop", 0);
+  const buyer = actor("buyer", 200);
+  gear(merchant, "cable", 40, 3);
+  globalThis.foundry.documents.modifyBatch = async operations => {
+    batches.push(operations);
+    operations[1].updates.length = 0;
+  };
+  await assert.rejects(executeTrade(merchant, buyer, buy), /до записи/);
+  assert.equal(batches.length, 1);
+  assert.equal(buyer.system.stats.credits.value, 200);
+  assert.equal(merchant.items.get("cable").system.quantity.value, 3);
+  assert.equal(buyer.items.size, 0);
+});
+
+test("an incomplete native deal restores the debited wallet, receipt and delivered item", async t => {
+  stubFoundry(t);
+  const merchant = actor("shop", 0);
+  const buyer = actor("buyer", 200);
+  gear(merchant, "cable", 40, 3);
+  let receipts = [];
+  buyer.getFlag = (_module, key) => key === "tradeReceipts" ? receipts : undefined;
+  buyer.deleteEmbeddedDocuments = async (_type, ids) => ids.forEach(id => buyer.items.delete(id));
+  globalThis.foundry.documents.modifyBatch = async operations => {
+    if (operations.every(operation => operation.dryRun)) return;
+    const credits = operations.at(-1).updates[0];
+    buyer.system.stats.credits.value = credits[creditsPath];
+    receipts = credits[receiptPath];
+    if (operations.length === 1) return [[buyer]];
+    const delivered = gear(buyer, "duplicate", 40, 1);
+    return [[delivered], [], [buyer]];
+  };
+  await assert.rejects(executeTrade(merchant, buyer, buy), /восстановлены/);
+  assert.equal(merchant.items.get("cable").system.quantity.value, 3);
+  assert.equal(buyer.items.size, 0);
+  assert.equal(buyer.system.stats.credits.value, 200);
+  assert.deepEqual(receipts, []);
 });

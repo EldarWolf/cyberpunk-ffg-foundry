@@ -1,0 +1,4 @@
+  <div class="cp-sprite" role="img" aria-label="Спрайт {{name}}">
+    <img src="{{sprite.baseImage}}" alt="" draggable="false" data-layer="base">
+    {{#each sprite.layers}}<img src="{{src}}" alt="" draggable="false" data-layer="{{slot}}" title="{{name}}">{{/each}}
+  </div>

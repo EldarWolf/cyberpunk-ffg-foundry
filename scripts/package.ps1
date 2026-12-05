@@ -10,6 +10,7 @@ $modulesRoot = Join-Path $repoRoot 'modules'
 $outputDir = Join-Path $repoRoot 'dist'
 $releaseUrl = "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/download/v$Version"
 $moduleIds = 'cyberpunk-ffg-core', 'cyberpunk-ffg-armory'
+$manifests = @{}
 
 foreach ($id in $moduleIds) {
   $manifestPath = Join-Path $modulesRoot "$id/module.json"
@@ -20,6 +21,18 @@ foreach ($id in $moduleIds) {
   if ($manifest.download -ne "$releaseUrl/$id.zip") {
     throw "Update the download URL in $id/module.json before packaging."
   }
+  $manifests[$id] = $manifest
+}
+
+$coreRequirements = @($manifests['cyberpunk-ffg-armory'].relationships.requires |
+  Where-Object { $_.id -eq 'cyberpunk-ffg-core' -and $_.type -eq 'module' })
+# Core 0.8.0 is the first package with the registry, domains and migration API used by Armory.
+$coreApiVersion = [version]'0.8.0'
+$minimumCore = $null
+if ($coreRequirements.Count -ne 1 -or
+    -not [version]::TryParse($coreRequirements[0].compatibility.minimum, [ref]$minimumCore) -or
+    $minimumCore -lt $coreApiVersion -or $minimumCore -gt [version]$Version) {
+  throw "Armory must require a Core version between $coreApiVersion and $Version."
 }
 
 New-Item -ItemType Directory -Path $outputDir -Force | Out-Null

@@ -1,18 +1,21 @@
-{{#*inline "cpWeaponSprite"}}
-  <div class="cp-sprite" role="img" aria-label="Спрайт {{name}}">
-    <img src="{{sprite.baseImage}}" alt="" draggable="false" data-layer="base">
-    {{#each sprite.layers}}<img src="{{src}}" alt="" draggable="false" data-layer="{{slot}}" title="{{name}}">{{/each}}
-  </div>
-{{/inline}}
-<section class="cp-ffg-panel" data-inventory-actor="{{actorUuid}}">
+<section class="cp-ffg-panel" data-cp-panel-section="{{section}}" {{#if actorUuid}}data-inventory-actor="{{actorUuid}}"{{/if}}>
+  {{#if localNavigation}}
+    <nav class="cp-panel-switch" aria-label="Разделы снаряжения">
+      {{#each sections}}<button type="button" data-action="panelSection" data-section="{{id}}" aria-pressed="{{active}}">{{label}}</button>{{/each}}
+    </nav>
+  {{/if}}
+  <h2 class="cp-inventory-heading cp-panel-heading" tabindex="-1" data-cp-panel-heading>{{label}} · {{actorName}}</h2>
+  {{#unless editable}}<p class="cp-panel-readonly">Только просмотр</p>{{/unless}}
+  {{#if inventorySection}}
+  {{#if editable}}
   {{#if canLoot}}<div class="cp-inventory-access">
+    <button type="button" data-action="browseItems">Импорт предмета</button>
     <button type="button" data-action="openLoot">Добыча</button>
     <button type="button" data-action="openTrade">Торговля</button>
-    <button type="button" data-action="openAugments">Аугменты</button>
   </div>{{/if}}
   {{#if canManageLoot}}
+    <button type="button" data-action="configureStorage">Настроить хранилище</button>
     <div class="cp-loot-controls">
-      <button type="button" data-action="openAugments">Аугменты</button>
       {{#if lootOpen}}
         <button type="button" data-action="manageLoot">{{#if tradeOpen}}Закрыть торговлю{{else}}Закрыть доступ к добыче{{/if}}</button>
       {{else}}
@@ -22,71 +25,77 @@
       {{/if}}
     </div>
   {{/if}}
-  <div class="cp-equip" data-inventory-drop="equip">
-    {{#if equipped}}
-      <div class="cp-bag-label" data-inventory-item="{{equipped.id}}" data-item-name="{{equipped.name}}"><i class="fas fa-backpack" aria-hidden="true"></i> {{equipped.name}}</div>
-      <button type="button" data-action="removeBag" data-item-id="{{equipped.id}}">Снять рюкзак</button>
-    {{else}}
-      <span>Слот рюкзака</span>
-    {{/if}}
-  </div>
-  {{#each groups as |group|}}
-    {{#if group.isPockets}}<h2 class="cp-inventory-heading">Карманы</h2>{{/if}}
-    <div class="{{#if group.isPockets}}cp-pockets{{else}}cp-backpacks{{/if}}">
-      {{#each group.surfaces as |surface|}}
-        <section class="cp-surface">
-          {{#if surface.bag}}
-            <header class="cp-bag-header">
-              {{#if surface.bag.worn}}
-                <h2 class="cp-inventory-heading">{{surface.label}}</h2>
-              {{else}}
-                <h2 class="cp-inventory-heading cp-bag-label" data-inventory-item="{{surface.bag.id}}" data-item-name="{{surface.label}}">{{surface.label}}</h2>
-                <button type="button" data-action="equipBag" data-item-id="{{surface.bag.id}}">Надеть</button>
-              {{/if}}
-              <button type="button" data-action="editGrid" data-item-id="{{surface.bag.id}}" title="Редактор сетки" aria-label="Редактор сетки {{surface.label}}"><i class="fas fa-table-cells" aria-hidden="true"></i></button>
-              <button type="button" data-action="transferBag" data-item-id="{{surface.bag.id}}">Передать</button>
-            </header>
-          {{/if}}
-          <div class="cp-grid-scroll">
-            <div class="cp-grid" role="group" aria-label="{{surface.label}}" data-inventory-drop="grid" data-surface="{{surface.id}}" style="{{surface.style}}">
-              {{#each surface.items as |tile|}}
-                <div class="cp-grid-item {{#if tile.rotated}}cp-rotated{{/if}}" data-inventory-item="{{tile.id}}" data-item-name="{{tile.name}}" title="{{tile.name}}" style="{{tile.style}}">
-                  {{#if tile.sprite}}{{> cpWeaponSprite tile}}{{else}}<img src="{{tile.img}}" alt="{{tile.name}}" draggable="false">{{/if}}
-                  {{#if tile.ammo}}<span class="cp-stock">{{tile.ammo.quantity}}</span>{{/if}}
-                  <div class="cp-tile-actions">
-                    <button type="button" data-action="rotateItem" data-item-id="{{tile.id}}" title="Повернуть" aria-label="Повернуть {{tile.name}}"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
-                    <button type="button" data-action="editGrid" data-item-id="{{tile.id}}" title="Размер предмета" aria-label="Размер {{tile.name}}"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button>
-                    {{#if tile.canEditAmmo}}<button type="button" data-action="editAmmo" data-item-id="{{tile.id}}" title="Настроить патроны" aria-label="Патроны {{tile.name}}"><i class="fas fa-bolt" aria-hidden="true"></i></button>{{/if}}
-                    {{#if tile.canEditAttachment}}<button type="button" data-action="editAttachment" data-item-id="{{tile.id}}" title="Настроить обвес" aria-label="Обвес {{tile.name}}"><i class="fas fa-wrench" aria-hidden="true"></i></button>{{/if}}
-                  </div>
-                </div>
-              {{/each}}
-            </div>
-          </div>
-        </section>
+  <div class="cp-inventory-board">
+  <div class="cp-inventory-layout">
+  <section class="cp-equipment" aria-label="Экипировка">
+    <h3 class="cp-inventory-heading">Экипировка</h3>
+    <section class="cp-in-hands" aria-label="В руках">
+      <h4>В руках</h4>
+      {{#each hands}}
+        <div class="cp-hand" data-hand="{{channel}}">
+          <span>{{label}}</span>
+          {{#if name}}<strong>{{name}}</strong>{{#if profile}}<small>{{profile}}</small>{{/if}}
+          {{else}}<small>Свободна</small>{{/if}}
+        </div>
       {{/each}}
+    </section>
+    <div class="cp-primary">
+      <span>Primary · {{primary.used}}/{{primary.capacity}}</span>
+      {{#if canConfigurePrimary}}<button type="button" data-action="configurePrimary">Ёмкость Primary</button>{{/if}}
     </div>
-  {{/each}}
+    <div class="cp-equipment-slots">
+    {{#each equipment}}
+      <div class="cp-slot" data-inventory-drop="slot" data-slot="{{id}}">
+        <span>{{label}}</span>
+        {{#if item}}
+          <div class="cp-slot-contents">
+            <div class="cp-slot-item" data-inventory-item="{{item.id}}" data-item-name="{{item.name}}">
+              {{#if item.sprite}}{{> cpArmorySprite item}}{{else}}<img src="{{item.img}}" alt="" draggable="false">{{/if}}
+            </div>
+            <button type="button" class="cp-slot-name" data-action="itemActions" data-item-id="{{item.id}}" title="{{item.name}}">{{item.name}}</button>
+          </div>
+          <div class="cp-slot-actions">
+            {{#if cost}}<span aria-label="Цена Primary">{{cost}}</span>{{/if}}
+            {{#if canReady}}<button type="button" data-action="readyWeapon" data-item-id="{{item.id}}" aria-label="Подготовить {{item.name}}"><i class="fa-solid fa-hand" aria-hidden="true"></i></button>{{/if}}
+            <button type="button" data-action="moveItem" data-item-id="{{item.id}}" aria-label="Переместить {{item.name}}" title="Переместить"><i class="fa-solid fa-up-down-left-right" aria-hidden="true"></i></button>
+            <button type="button" data-action="clearSlot" data-item-id="{{item.id}}" aria-label="Снять {{item.name}}"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+          </div>
+        {{else}}<span class="cp-slot-empty">Пусто</span>{{/if}}
+      </div>
+    {{/each}}
+    </div>
+    {{#if readySource}}<button type="button" data-action="attackReady">Атака · {{readySource}}</button>{{/if}}
+    {{#unless hasMeleeSource}}<button type="button" data-action="attackReady" data-channel="melee">Без оружия · Brawl</button>{{/unless}}
+  </section>
+  <section class="cp-inventory-storage" aria-label="Сетки и контейнеры">
+  {{> cpArmorySurfaces}}
   <section class="cp-loose" data-inventory-drop="loose">
     <h2 class="cp-inventory-heading">Вне сетки</h2>
     {{#each loose as |item|}}
       <div class="cp-loose-item" data-inventory-item="{{item.id}}" data-item-name="{{item.name}}">
-        {{#if item.sprite}}{{> cpWeaponSprite item}}{{else}}<img src="{{item.img}}" alt="" draggable="false">{{/if}}
+        {{#if item.sprite}}{{> cpArmorySprite item}}{{else}}<img src="{{item.img}}" alt="" draggable="false">{{/if}}
         <span>{{item.name}}{{#if item.ammo}} · {{item.ammo.quantity}} шт.{{/if}}</span>
+        {{#if item.isContainer}}<button type="button" data-action="openContainer" data-item-id="{{item.id}}" aria-label="Окно контейнера {{item.name}}"><i class="fa-solid fa-box-open" aria-hidden="true"></i></button>{{/if}}
+        <button type="button" data-action="moveItem" data-item-id="{{item.id}}" aria-label="Переместить {{item.name}}" title="Переместить"><i class="fa-solid fa-up-down-left-right" aria-hidden="true"></i></button>
+        <button type="button" data-action="itemActions" data-item-id="{{item.id}}" title="Действия" aria-label="Действия {{item.name}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
         <button type="button" data-action="editGrid" data-item-id="{{item.id}}" title="Размер предмета" aria-label="Размер {{item.name}}"><i class="fas fa-ruler-combined" aria-hidden="true"></i></button>
         {{#if item.canEditAmmo}}<button type="button" data-action="editAmmo" data-item-id="{{item.id}}" title="Настроить патроны" aria-label="Патроны {{item.name}}"><i class="fas fa-bolt" aria-hidden="true"></i></button>{{/if}}
         {{#if item.canEditAttachment}}<button type="button" data-action="editAttachment" data-item-id="{{item.id}}" title="Настроить обвес" aria-label="Обвес {{item.name}}"><i class="fas fa-wrench" aria-hidden="true"></i></button>{{/if}}
       </div>
     {{/each}}
   </section>
+  </section>
+  </div>
+  </div>
   {{#if canCreateGrid}}
     <button type="button" data-action="makeGridFixture">Создать тестовый рюкзак и вещи</button>
   {{/if}}
   {{#if weapons.length}}
+    <details class="cp-profile-list">
+      <summary>Оружейные профили</summary>
     {{#each weapons as |weapon|}}
       <article class="cp-ffg-weapon">
         <h2>{{weapon.name}}</h2>
-        {{> cpWeaponSprite weapon}}
         <div class="cp-ffg-profiles" aria-label="Профили оружия">
           {{#each weapon.profiles as |profile|}}
             <button type="button" data-action="selectProfile" data-item-id="{{weapon.id}}" data-profile-id="{{profile.id}}" aria-pressed="{{profile.active}}">
@@ -97,6 +106,7 @@
         </div>
         {{#if weapon.magazine}}
           <p class="cp-magazine">{{#if weapon.magazine.label}}{{weapon.magazine.label}}{{else}}Магазин{{/if}} · {{weapon.magazine.rounds}}/{{weapon.magazine.capacity}}</p>
+          {{#if weapon.magazine.cooling}}<p>Перезарядка Backpack · {{weapon.magazine.cooling}} сек. игрового времени</p>{{/if}}
         {{/if}}
         <div class="cp-weapon-actions">
           <button type="button" class="cp-ffg-attack" data-action="attack" data-item-id="{{weapon.id}}">Атака</button>
@@ -106,6 +116,7 @@
         </div>
       </article>
     {{/each}}
+    </details>
   {{/if}}
   {{#if canCreateFixture}}
     <button type="button" data-action="makeFixture">Создать тестовое оружие</button>
@@ -115,4 +126,27 @@
   {{/if}}
   {{#if canMakeLootFixtures}}<button type="button" data-action="makeLootFixtures">Создать тестовые источники добычи</button>{{/if}}
   {{#if canMakeMerchantFixture}}<button type="button" data-action="makeMerchantFixture">Создать тестового торговца</button>{{/if}}
+  {{else}}
+    {{#if readOnlyItems.length}}
+      <ul class="cp-loot-items">
+        {{#each readOnlyItems}}<li><img src="{{img}}" alt=""> <strong>{{name}}</strong></li>{{/each}}
+      </ul>
+    {{else}}<p>Снаряжения нет.</p>{{/if}}
+  {{/if}}
+  {{else}}
+  {{#if augmentSection}}
+    {{> cpArmoryAugments augments}}
+  {{else}}
+    <nav class="cp-panel-switch" aria-label="Категория обвесов">
+      {{#each kinds}}<button type="button" data-action="workbenchKind" data-kind="{{id}}" aria-pressed="{{active}}">{{label}}</button>{{/each}}
+    </nav>
+    {{#if workbench}}
+      <label class="cp-workbench-platform">
+        Предмет
+        <select data-cp-platform>{{#each platforms}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+      </label>
+      {{> cpArmoryWorkbench workbench}}
+    {{else}}<p>Подходящего снаряжения для обвесов нет.</p>{{/if}}
+  {{/if}}
+  {{/if}}
 </section>

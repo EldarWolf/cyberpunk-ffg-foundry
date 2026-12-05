@@ -23,3 +23,18 @@ export function augmentData(item) {
   const data = item.getFlag(moduleId, "augment");
   return augmentSlots.some(({ id }) => id === data?.slot) ? data : null;
 }
+
+export function augmentProvider() {
+  return globalThis.game?.cm?.augmetics ?? null;
+}
+
+export function externalInstalledImplants(actor) {
+  const result = actor?.isOwner ? augmentProvider()?.actors?.installedItems?.(actor) : null;
+  return Array.isArray(result) ? result.map(entry => entry?.item ?? entry).filter(item =>
+    item?.documentName === "Item" && item.actor?.uuid === actor.uuid) : [];
+}
+
+export function implantInstalled(item) {
+  return Boolean(augmentData(item)?.installed || item?.actor
+    && externalInstalledImplants(item.actor).some(entry => entry.uuid === item.uuid));
+}

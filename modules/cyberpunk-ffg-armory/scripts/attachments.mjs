@@ -1,13 +1,20 @@
 import { canPlace, footprint } from "./grid.mjs";
-import { physical, snapshot, transferredData, writeInventory } from "./inventory.mjs";
-import { moduleId, weaponState } from "./profiles.mjs";
+import { physical, preflightInventoryBatch, requireInventoryAccess, snapshot, transferredData, writeInventory } from "./inventory.mjs";
+import { equipmentReady, validatePlatformChange } from "./equipment.mjs";
+import { moduleId, platformState } from "./profiles.mjs";
 import { augmentData } from "./augment-state.mjs";
+import { containerData } from "./containers.mjs";
+import { mergeQualities, qualityList } from "./qualities.mjs";
+import { qualityProjection, qualityProjectionPath } from "./native-projection.mjs";
+import { validWeaponState } from "./schema.mjs";
 
 export const attachmentSlots = [
   { key: "stock", label: "Приклад" },
   { key: "muzzle", label: "Дульный слот" },
   { key: "underbarrel", label: "Подствольный слот" },
   { key: "sight", label: "Прицел" },
+  { key: "plate", label: "Бронепластина", armour: true },
+  { key: "lining", label: "Подкладка", armour: true },
 ];
 
 const assets = `modules/${moduleId}/assets/workbench`;
@@ -18,20 +25,24 @@ export const attachmentFields = [
   { key: "critical", label: "Поправка к порогу крита" },
   { key: "boost", label: "Поправка к кубикам усиления" },
   { key: "setback", label: "Поправка к кубикам помехи" },
+  { key: "soak", label: "Поправка к поглощению" },
+  { key: "defence", label: "Поправка к защите" },
 ];
 
-export function weaponVisual(weapon, state = weaponState(weapon)) {
+export function weaponVisual(weapon, state = platformState(weapon)) {
   const config = state?.workbench;
   return {
     baseImage: config?.baseImage || (state?.fixture ? `${assets}/carbine.png` : weapon.img),
     family: config?.family ?? (state?.fixture ? fixtureFamily : ""),
-    slots: attachmentSlots.filter(slot => !config?.slots || config.slots.includes(slot.key)),
+    slots: attachmentSlots.filter(slot => Boolean(slot.armour) === (weapon.type === "armour")
+      && (!config?.slots || config.slots.includes(slot.key))),
     installed: config?.installed ?? [],
+    hardpoints: Number(weapon.system?.hardpoints?.adjusted ?? weapon.system?.hardpoints?.value ?? 0) || 0,
   };
 }
 
 export function attachment(item) {
-  if (!item || !["gear", "itemattachment"].includes(item.type) || physical(item).backpack
+  if (!item || !["gear", "itemattachment"].includes(item.type) || containerData(physical(item)) || augmentData(item)?.installed
     || item.getFlag(moduleId, "ammo")?.family) return null;
   const definition = item.getFlag(moduleId, "attachment");
   return attachmentSlots.some(slot => slot.key === definition?.slot) ? definition : null;
@@ -49,7 +60,9 @@ function amount(item) {
 export function attachmentOptions(weapon, visual) {
   return Array.from(weapon.actor.items).flatMap(item => {
     const definition = attachment(item);
-    return item.isOwner && Number.isSafeInteger(amount(item)) && amount(item) > 0 && compatible(definition, visual)
+    if (item === weapon || !item.isOwner || !compatible(definition, visual)) return [];
+    try { requireInventoryAccess(item); } catch { return []; }
+    return Number.isSafeInteger(amount(item)) && amount(item) > 0
       ? [{ item, definition }] : [];
   });
 }
@@ -91,7 +104,26 @@ export function effectiveProfile(profile, installed) {
     attachmentBoost: total("boost"),
     attachmentSetback: total("setback"),
     attachmentNames: matching.map(entry => entry.name),
+    qualities: mergeQualities(profile.qualities, [...matching.map(entry => entry.definition), profile.loaded?.effects]),
   };
+}
+
+export function attachmentProfiles(state, installed) {
+  const generated = installed.flatMap(entry => (entry.definition.profiles ?? []).map(profile => {
+    const id = `attachment-${entry.definition.slot}-${profile.id}`;
+    const prior = state.profiles.find(candidate => candidate.id === id && candidate.providedBy === entry.definition.slot);
+    if (prior?.loaded?.rounds > 0 && !state.workbench?.installed?.includes(entry)) {
+      throw new Error("Сначала разряди профиль заменяемого обвеса.");
+    }
+    return { ...profile, id, providedBy: entry.definition.slot, ...(prior?.loaded ? { loaded: prior.loaded } : {}) };
+  }));
+  const removed = state.profiles.filter(profile => profile.providedBy && !generated.some(entry => entry.id === profile.id));
+  if (removed.some(profile => profile.loaded?.rounds > 0)) throw new Error("Сначала разряди профиль снимаемого обвеса.");
+  const profiles = [...state.profiles.filter(profile => !profile.providedBy), ...generated];
+  const activeId = profiles.some(profile => profile.id === state.activeId) ? state.activeId : profiles[0]?.id ?? null;
+  const next = { ...state, profiles, activeId, workbench: { ...state.workbench, installed } };
+  if (!validWeaponState(next)) throw new Error("У обвесов конфликтуют профили.");
+  return next;
 }
 
 function restoreItem(entry, state, consumed) {
@@ -114,6 +146,9 @@ export function planBuild(weapon, state, selections) {
   const visual = weaponVisual(weapon, state);
   const options = attachmentOptions(weapon, visual);
   const installed = resolveBuild(visual, options, selections);
+  if (installed.reduce((sum, entry) => sum + (entry.definition.hardpoints ?? 0), 0) > visual.hardpoints) {
+    throw new Error("Недостаточно очков крепления FFG.");
+  }
   const selected = options.filter(({ item, definition }) => selections[definition.slot] === item.id);
   const consumed = selected.filter(({ item }) => amount(item) === 1).map(({ item }) => item.id);
   const decreased = selected.filter(({ item }) => amount(item) > 1).map(({ item }) => ({
@@ -122,45 +157,76 @@ export function planBuild(weapon, state, selections) {
   const removed = visual.installed.filter(entry => !installed.includes(entry));
   const inventory = snapshot(weapon.actor);
   const restored = removed.map(entry => restoreItem(entry, inventory, consumed));
-  return { installed, consumed, decreased, restored };
+  const returns = restored.map((data, index) => {
+    const placement = data.flags?.[moduleId]?.inventory?.placement ?? null;
+    return {
+      name: data.name,
+      slot: removed[index].definition.slot,
+      placement,
+      destination: placement
+        ? `${inventory.bySurface.get(placement.surface).label} · столбец ${placement.x + 1}, строка ${placement.y + 1}`
+        : "Вне сетки",
+    };
+  });
+  return { installed, consumed, decreased, restored, returns };
 }
 
-export function applyBuild(weapon, selections, original) {
+export function previewBuild(weapon, selections, original) {
+  const actor = weapon.actor;
+  const state = platformState(weapon);
+  if (!state || !weapon.isOwner || !actor?.isOwner || !actor.items.has(weapon.id)) throw new Error("Предмет недоступен.");
+  if (JSON.stringify(weaponVisual(weapon, state)) !== original) throw new Error("Сборка изменилась. Сбрось черновик.");
+  requireInventoryAccess(weapon);
+  const plan = planBuild(weapon, state, selections);
+  const next = attachmentProfiles(state, plan.installed);
+  validatePlatformChange(weapon, next);
+  return { ...plan, next };
+}
+
+export function applyBuild(weapon, selections, original, expectedReturns) {
   return writeInventory(async () => {
     const actor = weapon.actor;
-    const state = weaponState(weapon);
-    if (!state || !weapon.isOwner || !actor?.isOwner || !actor.items.has(weapon.id)) throw new Error("Оружие недоступно.");
-    if (JSON.stringify(weaponVisual(weapon, state)) !== original) throw new Error("Сборка изменилась. Открой верстак заново.");
-    const { installed, consumed, decreased, restored } = planBuild(weapon, state, selections);
+    const { consumed, decreased, restored, returns, next } = previewBuild(weapon, selections, original);
+    if (expectedReturns && JSON.stringify(returns) !== JSON.stringify(expectedReturns)) {
+      throw new Error("Место возврата обвеса изменилось. Проверь предпросмотр и повтори установку.");
+    }
     if (!consumed.length && !decreased.length && !restored.length) return;
-    const next = { ...state, workbench: { ...state.workbench, installed } };
     const operations = [{ action: "update", documentName: "Item", parent: actor,
-      updates: [{ _id: weapon.id, [`flags.${moduleId}.weapon`]: next }, ...decreased] }];
+      updates: [{ _id: weapon.id, [`flags.${moduleId}.weapon`]: next,
+        [qualityProjectionPath]: qualityProjection(weapon, next, { ready: equipmentReady(weapon) }) }, ...decreased] }];
     if (consumed.length) operations.push({ action: "delete", documentName: "Item", parent: actor, ids: consumed });
     if (restored.length) operations.push({ action: "create", documentName: "Item", parent: actor, data: restored });
+    const rejection = "Foundry отклонил изменение сборки.";
+    const expected = await preflightInventoryBatch(operations, rejection);
     const result = await foundry.documents.modifyBatch(operations);
-    if (!result?.[0]?.[0]) throw new Error("Foundry отклонил изменение сборки.");
+    if (!expected.every((count, index) => result?.[index]?.length === count)) throw new Error(rejection);
   });
 }
 
 export function saveAttachment(item, values) {
   return writeInventory(async () => {
     if (!game.user.isGM || !item.isOwner || !["gear", "itemattachment"].includes(item.type)
-      || physical(item).backpack || item.getFlag(moduleId, "ammo")?.family || augmentData(item)) throw new Error("Этот предмет нельзя настроить как обвес.");
+      || containerData(physical(item)) || item.getFlag(moduleId, "ammo")?.family || augmentData(item)) throw new Error("Этот предмет нельзя настроить как обвес.");
     const slot = values.get("slot");
     if (!attachmentSlots.some(entry => entry.key === slot)) throw new Error("Выбери слот обвеса.");
     const modifiers = Object.fromEntries(attachmentFields.map(({ key }) => [key, Number(values.get(key))]));
     if (!Object.values(modifiers).every(Number.isSafeInteger)) throw new Error("Поправки должны быть целыми числами.");
+    const hardpoints = Number(values.get("hardpoints") ?? 0);
+    const profiles = JSON.parse(String(values.get("profiles") || "[]"));
+    if (!Number.isSafeInteger(hardpoints) || hardpoints < 0
+      || !validWeaponState({ profiles, activeId: profiles[0]?.id ?? null })) throw new Error("Проверь очки крепления и добавляемые профили.");
     await item.setFlag(moduleId, "attachment", {
       slot, profileId: String(values.get("profileId")).trim(), family: String(values.get("family")).trim().toLowerCase(),
-      layerImage: String(values.get("layerImage")).trim(), ...modifiers,
+      layerImage: String(values.get("layerImage")).trim(), ...modifiers, hardpoints, profiles,
+      addQualities: qualityList(String(values.get("addQualities") ?? "").split(",")),
+      removeQualities: qualityList(String(values.get("removeQualities") ?? "").split(",")),
     });
   });
 }
 
 export function saveWeaponVisual(weapon, values) {
   return writeInventory(async () => {
-    const state = weaponState(weapon);
+    const state = platformState(weapon);
     if (!game.user.isGM || !weapon.isOwner || !state) throw new Error("Настройка оружия доступна ведущему.");
     const visual = weaponVisual(weapon, state);
     const family = String(values.get("family")).trim().toLowerCase();

@@ -1,0 +1,26 @@
+{
+  "CMCORE": {
+    "Settings": {
+      "DevMode": {
+        "Name": "Developer mode",
+        "Hint": "Enable diagnostics in modules that use the Core developer setting."
+      },
+      "LogLevel": {
+        "Name": "Log level",
+        "Hint": "Choose which messages Core logs in this client.",
+        "Choices": {
+          "error": "Error",
+          "warn": "Warning",
+          "info": "Info",
+          "debug": "Debug"
+        }
+      }
+    },
+    "DockedPanel": {
+      "Title": "Docked panel",
+      "Empty": "No content for this panel.",
+      "Detach": "Detach from sheet",
+      "Redock": "Dock to sheet"
+    }
+  }
+}

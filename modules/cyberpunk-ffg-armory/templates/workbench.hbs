@@ -1,28 +1,56 @@
 <section class="cp-workbench">
-  <div class="cp-workbench-stage cp-sprite" role="img" aria-label="Спрайт оружия">
+  <div class="cp-workbench-stage cp-sprite" role="img" aria-label="Внешний вид предмета">
     <img src="{{sprite.baseImage}}" alt="" draggable="false" data-layer="base">
     {{#each sprite.layers}}<img src="{{src}}" alt="" draggable="false" data-layer="{{slot}}" title="{{name}}">{{/each}}
   </div>
   <div class="cp-workbench-slots">
     {{#each slots}}
-      <label>{{label}} <select data-slot="{{key}}" {{#if ../stale}}disabled{{/if}}>
-        {{#each choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-      </select></label>
+      <div class="cp-workbench-slot" data-cp-fit-zone="{{key}}" {{#if ../fitting}}data-cp-fit-target="{{key}}"{{/if}}>
+        <strong>{{label}}</strong>
+        <small>{{#if current}}{{current}}{{else}}Свободно{{/if}}</small>
+        {{#if ../editable}}<label>Черновик · {{label}}
+          <select data-slot="{{key}}" {{#if ../disabled}}disabled{{/if}}>
+            {{#each choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+          </select>
+        </label>{{/if}}
+      </div>
     {{/each}}
   </div>
-  <table class="cp-workbench-stats" aria-label="Предпросмотр профилей">
+  {{#if fitting}}
+    <p class="cp-fit-status" role="status">Перетащи обвес на его точку крепления или выбери «Установить».</p>
+    {{#if available.length}}
+      <ul class="cp-loot-items cp-workbench-parts" aria-label="Доступные обвесы">
+        {{#each available}}<li data-cp-fit-source="{{id}}">
+          <img src="{{img}}" alt="" draggable="false">
+          <div><strong>{{name}}</strong><small>{{label}}</small></div>
+          <button type="button" data-action="fitAttachment" data-item-id="{{id}}" data-fit-slot="{{slot}}"
+            aria-label="Установить {{name}}, {{label}}">Установить</button>
+        </li>{{/each}}
+      </ul>
+    {{else}}<p>В доступном инвентаре нет совместимых обвесов.</p>{{/if}}
+  {{/if}}
+  <p>Очки крепления FFG: {{used}} / {{capacity}}</p>
+  {{#if armour}}<p>Поглощение {{armour.soak}} · защита {{armour.defence}}</p>{{/if}}
+  {{#if changes.length}}<ul class="cp-workbench-comparison" aria-label="Изменения профиля">{{#each changes}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+  {{#if returns.length}}<ul class="cp-workbench-comparison" aria-label="Возврат обвесов">
+    {{#each returns}}<li>{{name}} → {{destination}}</li>{{/each}}
+  </ul>{{/if}}
+  {{#if problem}}<p role="status">{{problem}}</p>{{/if}}
+  {{#if profiles.length}}<table class="cp-workbench-stats" aria-label="Предпросмотр профилей">
     <thead><tr><th>Профиль</th><th>Базовый урон</th><th>Крит</th><th>Усиление</th><th>Помеха</th></tr></thead>
     <tbody>
     {{#each profiles}}
       <tr title="{{mods}}"><th scope="row">{{label}}</th><td>{{damage}}</td><td>{{critical}}</td><td>{{boost}}</td><td>{{setback}}</td></tr>
     {{/each}}
     </tbody>
-  </table>
-  {{#if stale}}<p>Сборка изменилась. Открой верстак заново.</p>{{/if}}
+  </table>{{/if}}
+  {{#if stale}}<p>Сборка изменилась. {{#if inline}}Сбрось черновик, чтобы загрузить текущее состояние.{{else}}Открой верстак заново.{{/if}}</p>{{/if}}
+  {{#if editable}}
   <footer class="cp-workbench-actions">
-    <button type="button" data-action="apply" {{#unless canApply}}disabled{{/unless}}>Применить</button>
-    <button type="button" data-action="cancel">Закрыть</button>
-    {{#if canSetup}}<button type="button" data-action="setup">Настройка слотов</button>{{/if}}
-    {{#if canMakeFixtures}}<button type="button" data-action="fixtures">Создать тестовые обвесы</button>{{/if}}
+    <button type="button" data-action="applyWorkbench" {{#unless canApply}}disabled{{/unless}}>Применить</button>
+    {{#if inline}}<button type="button" data-action="resetWorkbench">Сбросить черновик</button>{{else}}<button type="button" data-action="closeWorkbench">Закрыть</button>{{/if}}
+    {{#if canSetup}}<button type="button" data-action="setupWorkbench">Настройка слотов</button>{{/if}}
+    {{#if canMakeFixtures}}<button type="button" data-action="fixtureWorkbench">Создать тестовые обвесы</button>{{/if}}
   </footer>
+  {{/if}}
 </section>

@@ -60,8 +60,24 @@ async function applyUpdates(operations) {
   if (!result?.[0]?.[0]) throw new Error("Foundry отклонил изменение аугмента.");
 }
 
-export function setAugmentInstalled(item, installed) {
+export function planAugmentTarget(actor, item, slot) {
+  if (!actor?.isOwner || !item?.isOwner || actor.uuid !== item.actor?.uuid || actor.items.get(item.id) !== item) {
+    throw new Error("Аугмент можно установить только на персонажа, в чьём инвентаре он находится.");
+  }
+  const data = augmentData(item);
+  if (!canConfigureAugment(item) || !data) throw new Error("У предмета не настроена область аугмента.");
+  const target = augmentSlots.find(entry => entry.id === slot);
+  if (!target) throw new Error("Выбери область установки.");
+  if (data.slot !== slot) {
+    const assigned = augmentSlots.find(entry => entry.id === data.slot);
+    throw new Error(`Область аугмента — «${assigned.label}», выбрана «${target.label}».`);
+  }
+  return planAugmentInstallation(item, true);
+}
+
+export function setAugmentInstalled(item, installed, target) {
   return writeInventory(async () => {
+    if (installed && target) return applyUpdates(planAugmentTarget(target.actor, item, target.slot));
     if (!item?.isOwner || !item.actor?.isOwner || !item.actor.items.has(item.id)) throw new Error("Аугмент недоступен.");
     if (!canConfigureAugment(item)) throw new Error("Этот предмет нельзя использовать как аугмент.");
     await applyUpdates(planAugmentInstallation(item, installed));

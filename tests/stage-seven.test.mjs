@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { augmentPath, equippedPath } from "../modules/cyberpunk-ffg-armory/scripts/augment-state.mjs";
-import { augmentEffects, planAugmentInstallation } from "../modules/cyberpunk-ffg-armory/scripts/augments.mjs";
+import { augmentEffects, planAugmentInstallation, planAugmentTarget } from "../modules/cyberpunk-ffg-armory/scripts/augments.mjs";
+import { augmentView } from "../modules/cyberpunk-ffg-armory/scripts/augment-window.mjs";
 import { physicalItem, placementFor, snapshot, topLevelItems } from "../modules/cyberpunk-ffg-armory/scripts/inventory.mjs";
 import { moduleId } from "../modules/cyberpunk-ffg-armory/scripts/profiles.mjs";
 
@@ -48,4 +49,32 @@ test("removing disables the modifier and restores the original cell if it is fre
   assert.deepEqual(effect.updates, [{ _id: "agility", disabled: true }]);
   item.actor.items.push({ id: "other", type: "gear", getFlag: (_module, key) => key === "inventory" ? { placement: pocket } : null });
   assert.equal(planAugmentInstallation(item, false)[0].updates[0][inventoryPath].placement, null);
+});
+
+test("anatomical installation checks side and Actor scope and keeps existing same-area implants", () => {
+  const first = makeAugment(false);
+  const second = makeAugment(true);
+  const actor = first.actor;
+  const implant = (item, id) => ({ ...item, id, actor, isOwner: true,
+    getFlag: (scope, key) => key === "augment" ? { ...item.getFlag(scope, key), slot: "leftArm" } : item.getFlag(scope, key) });
+  const source = implant(first, "source");
+  const installed = implant(second, "installed");
+  actor.items = new Map([[source.id, source], [installed.id, installed]]);
+  actor.items[Symbol.iterator] = actor.items.values;
+  actor.isOwner = true;
+  assert.throws(() => planAugmentTarget(actor, source, "rightArm"), /Левая рука.*Правая рука/);
+  assert.throws(() => planAugmentTarget({ ...actor, uuid: "Scene.test.Token.other.Actor.fixture" }, source, "leftArm"), /в чьём инвентаре/);
+  const operations = planAugmentTarget(actor, source, "leftArm");
+  assert.equal(operations[0].updates[0][augmentPath].installed, true);
+  assert.equal(operations[0].updates[0][augmentPath].slot, "leftArm");
+  assert.equal(operations[0].updates[0]._id, source.id);
+  assert.equal(installed.getFlag(moduleId, "augment").installed, true);
+  const { zones, available } = augmentView(actor, false, "leftArm");
+  const left = zones.find(zone => zone.id === "leftArm");
+  const right = zones.find(zone => zone.id === "rightArm");
+  assert.ok(left.x > 50 && right.x < 50);
+  assert.equal(left.count, 1);
+  assert.equal(available[0].draggable, false);
+  source.system.quantity.value = 2;
+  assert.throws(() => planAugmentTarget(actor, source, "leftArm"), /отдельная единица/);
 });

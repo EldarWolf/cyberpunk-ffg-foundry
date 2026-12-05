@@ -1,14 +1,33 @@
+import { consumeRounds } from "./ammo-reserve.mjs";
+import { qualityProjection, qualityProjectionPath } from "./native-projection.mjs";
+
 export const moduleId = "cyberpunk-ffg-armory";
 export const fixtureAmmoFamily = "qa-cell";
 
-export function weaponState(item) {
-  if (item?.type !== "weapon") return null;
+export function platformState(item) {
+  if (!["weapon", "armour", "gear", "itemattachment"].includes(item?.type)) return null;
   const state = item.getFlag(moduleId, "weapon");
-  return state?.profiles?.length && state.profiles.some(profile => profile.id === state.activeId) ? state : null;
+  return Array.isArray(state?.profiles) ? state : null;
+}
+
+export function weaponState(item) {
+  const state = platformState(item);
+  return Array.isArray(state?.profiles) && state.profiles.some(profile => profile?.id === state.activeId) ? state : null;
 }
 
 export function activeProfile(state) {
   return state.profiles.find(profile => profile.id === state.activeId);
+}
+
+export function selectProfile(item, profileId, { ready } = {}) {
+  const state = weaponState(item);
+  if (!item?.isOwner || !item.actor?.isOwner || !state?.profiles.some(profile => profile.id === profileId)) {
+    throw new Error("Профиль оружия недоступен.");
+  }
+  if (state.activeId !== profileId) {
+    const next = { ...state, activeId: profileId };
+    return item.update({ [`flags.${moduleId}.weapon`]: next, [qualityProjectionPath]: qualityProjection(item, next, { ready }) });
+  }
 }
 
 export function magazineFor(state, profile) {
@@ -32,12 +51,12 @@ export function makeShot(profile, result) {
 }
 
 export function spendShot(state, profile, attackId) {
-  if (!profile.loaded) return state;
+  if (!profile.loaded || profile.magazine?.tracking === "narrative") return state;
   return {
     ...state,
     lastAttackId: attackId,
     profiles: state.profiles.map(entry => entry.id === profile.id
-      ? { ...entry, loaded: { ...entry.loaded, rounds: entry.loaded.rounds - 1 } }
+      ? { ...entry, loaded: consumeRounds(entry.loaded, entry.magazine?.consumePerShot ?? 1) }
       : entry),
   };
 }

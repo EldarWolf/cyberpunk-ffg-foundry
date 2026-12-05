@@ -1,0 +1,42 @@
+  {{#each groups as |group|}}
+    {{#if group.isPockets}}<h2 class="cp-inventory-heading">Карманы</h2>{{/if}}
+    {{#if group.label}}<h2 class="cp-inventory-heading">{{group.label}}</h2>{{/if}}
+    <div class="{{#if group.isPockets}}cp-pockets{{else}}cp-backpacks{{/if}}">
+      {{#each group.surfaces as |surface|}}
+        <section class="cp-surface">
+          {{#if surface.personal}}<h2 class="cp-inventory-heading">{{surface.label}}</h2>{{/if}}
+          {{#if surface.bag}}
+            <header class="cp-bag-header">
+              {{#if surface.bag.worn}}
+                <h2 class="cp-inventory-heading">{{surface.label}}</h2>
+              {{else}}
+                <h2 class="cp-inventory-heading cp-bag-label" data-inventory-item="{{surface.bag.id}}" data-item-name="{{surface.label}}">{{surface.label}}</h2>
+                {{#if surface.showControls}}{{#if surface.regularBag}}<button type="button" data-action="equipBag" data-item-id="{{surface.bag.id}}">Надеть</button>{{/if}}{{/if}}
+              {{/if}}
+              {{#if surface.showControls}}
+              {{#unless @root.containerWindow}}<button type="button" data-action="openContainer" data-item-id="{{surface.bag.id}}" aria-label="Окно контейнера {{surface.bag.name}}"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i></button>{{/unless}}
+              {{#if surface.regularBag}}<button type="button" data-action="editGrid" data-item-id="{{surface.bag.id}}" title="Редактор сетки" aria-label="Редактор сетки {{surface.label}}"><i class="fas fa-table-cells" aria-hidden="true"></i></button>{{/if}}
+              <button type="button" data-action="itemActions" data-item-id="{{surface.bag.id}}" title="Действия" aria-label="Действия {{surface.label}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+              {{#if surface.canToggle}}<button type="button" data-action="toggleContainer" data-item-id="{{surface.bag.id}}">{{#if surface.blocked}}Открыть{{else}}Закрыть{{/if}}</button>{{/if}}
+              <button type="button" data-action="transferBag" data-item-id="{{surface.bag.id}}">Передать</button>
+              {{/if}}
+            </header>
+          {{/if}}
+          {{#if surface.blocked}}{{#unless @root.containerWindow}}<p>Контейнер закрыт</p>{{/unless}}{{else}}<div class="cp-grid-scroll">
+            <div class="cp-grid" role="group" aria-label="{{surface.label}}" data-inventory-drop="grid" data-surface="{{surface.id}}" data-columns="{{surface.columns}}" data-rows="{{surface.rows}}" style="{{surface.style}}">
+              {{#each surface.items as |tile|}}
+                <div class="cp-grid-item {{#if tile.rotated}}cp-rotated{{/if}}" data-inventory-item="{{tile.id}}" data-item-name="{{tile.name}}" title="{{tile.name}}" style="{{tile.style}}">
+                  {{#if tile.sprite}}{{> cpArmorySprite tile}}{{else}}<img src="{{tile.img}}" alt="{{tile.name}}" draggable="false">{{/if}}
+                  {{#if tile.ammo}}<span class="cp-stock">{{tile.ammo.quantity}}</span>{{/if}}
+                  <div class="cp-tile-actions">
+                    <button type="button" data-action="moveItem" data-item-id="{{tile.id}}" title="Переместить" aria-label="Переместить {{tile.name}}"><i class="fa-solid fa-up-down-left-right" aria-hidden="true"></i></button>
+                    <button type="button" data-action="itemActions" data-item-id="{{tile.id}}" title="Действия" aria-label="Действия {{tile.name}}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+                  </div>
+                </div>
+              {{/each}}
+            </div>
+          </div>{{/if}}
+        </section>
+      {{/each}}
+    </div>
+  {{/each}}

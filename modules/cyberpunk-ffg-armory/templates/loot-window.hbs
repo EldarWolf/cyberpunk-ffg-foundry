@@ -12,6 +12,23 @@
     {{#if trade}}<p>Пока нет открытых торговцев.</p>{{else}}<p>Пока нет открытых источников добычи.</p>{{/if}}
   {{/if}}
   {{#if selected}}
+    <button type="button" data-action="refresh" {{#if busy}}disabled{{/if}}>Обновить</button>
+    {{#if canPlace}}<div class="cp-loot-store-actions">
+      <button type="button" data-action="put" {{#if busy}}disabled{{/if}}>Положить предмет</button>
+      {{#if canPack}}<button type="button" data-action="pack" {{#if busy}}disabled{{/if}}>Разместить свободные предметы</button>{{/if}}
+    </div>{{/if}}
+    {{#if canPlace}}
+      <div class="cp-loot-grid-scroll">
+        <div class="cp-grid" role="group" aria-label="Сетка хранилища" data-storage-grid="{{selected.id}}"
+          data-storage-actor="{{actorUuid}}" style="--grid-w:{{selected.w}}; --grid-h:{{selected.h}};">
+          {{#each tiles}}
+            <div class="cp-grid-item {{#if placement.rotated}}cp-rotated{{/if}}" data-storage-item="{{id}}" title="{{name}}" style="{{style}}">
+              <img src="{{img}}" alt="{{name}}" draggable="false">
+            </div>
+          {{/each}}
+        </div>
+      </div>
+    {{/if}}
     {{#if trade}}
       <div class="cp-trade-tabs">
         <button type="button" data-action="showBuy" aria-pressed="{{#if selling}}false{{else}}true{{/if}}" {{#if busy}}disabled{{/if}}>Покупка</button>
@@ -23,8 +40,15 @@
         {{#each items}}
           <li>
             <img src="{{img}}" alt="">
-            <div><strong>{{name}}</strong><small>{{#if backpack}}Рюкзак{{else}}{{w}}×{{h}}{{/if}}{{#if quantity}} · {{quantity}} шт.{{/if}}{{#if ../trade}} · {{price}} кр./шт.{{/if}}</small></div>
-            <button type="button" data-action="{{../action}}" data-item-id="{{id}}" aria-label="{{../verb}} {{name}}" {{#if ../busy}}disabled{{/if}}>{{../verb}}</button>
+            <div>
+              <button type="button" data-action="preview" data-item-id="{{id}}" class="cp-loot-preview">{{name}}</button>
+              <small>{{#if backpack}}Рюкзак{{else}}{{w}}×{{h}}{{/if}}{{#if quantity}} · {{quantity}} шт.{{/if}}{{#if ../trade}} · {{price}} кр./шт.{{/if}}{{#if contentsCount}} · Непустой контейнер{{/if}}</small>
+            </div>
+            <div class="cp-loot-item-actions">
+              <button type="button" data-action="{{../action}}" data-item-id="{{id}}" aria-label="{{../verb}} {{name}}" {{#if ../busy}}disabled{{else}}{{#if contentsCount}}disabled{{/if}}{{/if}}>{{../verb}}</button>
+              {{#if ../canPlace}}<button type="button" data-action="arrange" data-item-id="{{id}}" aria-label="Переложить {{name}}" {{#if ../busy}}disabled{{/if}}>Переложить</button>{{/if}}
+              {{#if ../canPlace}}{{#if canSplit}}<button type="button" data-action="split" data-item-id="{{id}}" aria-label="Отделить от {{name}}" {{#if ../busy}}disabled{{/if}}>Разделить</button>{{/if}}{{/if}}
+            </div>
           </li>
         {{/each}}
       </ul>

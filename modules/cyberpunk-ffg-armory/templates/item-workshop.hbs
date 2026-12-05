@@ -1,0 +1,17 @@
+<section class="cp-workshop-panels">
+  {{#if hasExtensions}}
+    <nav aria-label="Вкладки мастерской">
+      {{#each tabs}}
+        <button type="button" data-action="selectPanel" data-panel-id="{{id}}" aria-pressed="{{active}}">{{label}}</button>
+      {{/each}}
+    </nav>
+  {{/if}}
+  {{#if builtIn}}
+    <div class="cp-workshop-options">
+      <button type="button" data-action="editProfiles">Профили и качества</button>
+      <button type="button" data-action="itemActions">Действия предмета</button>
+    </div>
+  {{else}}
+    <div data-cp-workshop-panel></div>
+  {{/if}}
+</section>

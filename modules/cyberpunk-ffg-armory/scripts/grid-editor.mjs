@@ -15,9 +15,9 @@ export async function submitInventoryChange(operation) {
   }
 }
 
-export function promptForm(title, content, label, submit) {
+export function promptForm(title, content, label, submit, { render } = {}) {
   return foundry.applications.api.DialogV2.wait({
-    window: { title }, content, rejectClose: false,
+    window: { title }, content, rejectClose: false, ...(render ? { render } : {}),
     buttons: [
       { action: "save", label, default: true, callback: (_event, button) =>
         submitInventoryChange(() => submit(new FormData(button.form))) },

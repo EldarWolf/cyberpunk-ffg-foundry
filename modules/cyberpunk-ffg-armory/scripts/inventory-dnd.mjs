@@ -1,12 +1,32 @@
 import { cellAt, footprint } from "./grid.mjs";
-import { moveItem, physical, placementFor, snapshot } from "./inventory.mjs";
+import { confirmDrop, gridDrop, previewMove, returnMessage, showDrop, submitMove } from "./inventory-move.mjs";
+import { physical, snapshot } from "./inventory.mjs";
+import { mergeStacks, planMerge, stackOf } from "./stacks.mjs";
+import { requestLoot } from "./loot.mjs";
+import { storageItemsChanged } from "./loot-window.mjs";
+import { storageSurfaceId } from "./storage.mjs";
+
+export function rotateInventoryGrab({ x, y }, clockwise) {
+  const opposite = value => Math.min(1 - value, 1 - Number.EPSILON);
+  return clockwise ? { x: opposite(y), y: x } : { x: y, y: opposite(x) };
+}
+
+export function rotateInventoryDrag(drag, event) {
+  const isR = event.code === "KeyR" || ((!event.code || event.code === "Unidentified") && /^r$/i.test(event.key));
+  if (!drag?.ghost || !isR || event.ctrlKey || event.metaKey || event.altKey || drag.size.w === drag.size.h) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat) return false;
+  drag.rotated = !drag.rotated;
+  drag.grab = rotateInventoryGrab(drag.grab, drag.rotated);
+  return true;
+}
 
 export function registerInventoryDrag(actorFor) {
   let drag;
 
   function clearPreview() {
-    drag?.preview?.remove();
-    drag?.highlight?.classList.remove("cp-drop-ok", "cp-drop-bad");
+    drag?.clear?.();
   }
 
   function finish() {
@@ -21,39 +41,57 @@ export function registerInventoryDrag(actorFor) {
     clearPreview();
     const { w, h } = footprint(drag.size, drag.rotated);
     drag.ghost.style.cssText = `--item-w:${w};--item-h:${h};left:${point.x}px;top:${point.y}px;`;
-    const zone = document.elementFromPoint(point.x, point.y)?.closest("[data-inventory-drop]");
+    drag.ghost.classList.toggle("cp-rotated", drag.rotated);
+    const target = document.elementFromPoint(point.x, point.y);
+    const remote = target?.closest("[data-storage-grid]");
+    const zone = target?.closest("[data-inventory-drop]");
     const actor = actorFor(zone?.closest("[data-inventory-actor]")?.dataset.inventoryActor);
     drag.destination = null;
+    drag.rejection = null;
+    if (remote?.dataset.storageActor === drag.item.actor.uuid) {
+      const style = getComputedStyle(remote);
+      const grid = { w: Number(style.getPropertyValue("--grid-w")), h: Number(style.getPropertyValue("--grid-h")) };
+      const box = cellAt(remote.getBoundingClientRect(), grid, point, drag.grab, { w, h });
+      drag.destination = { remote: remote.dataset.storageGrid,
+        spot: { surface: storageSurfaceId, ...box, rotated: drag.rotated } };
+      return;
+    }
     if (!zone || !actor) return;
 
     const state = snapshot(actor);
     const kind = zone.dataset.inventoryDrop;
     let destination = { kind };
+    if (kind === "slot") destination.slot = zone.dataset.slot;
+    const tile = kind === "grid" && target?.closest("[data-inventory-item]");
+    const candidate = tile && actor.items.get(tile.dataset.inventoryItem);
+    const receiving = stackOf(candidate);
+    if (receiving && drag.stack && candidate.id !== drag.item.id && actor.uuid === drag.item.actor.uuid) {
+      try {
+        planMerge(drag.item, candidate, drag.stack.quantity, receiving.quantity);
+        drag.destination = { actor, merge: candidate, quantities: [drag.stack.quantity, receiving.quantity] };
+        drag.clear = showDrop(tile);
+        return;
+      } catch {
+        // The same pointer position can still be a normal grid placement.
+      }
+    }
     if (kind === "grid") {
       const surface = state.bySurface.get(zone.dataset.surface);
       if (!surface) return;
-      const box = cellAt(zone.getBoundingClientRect(), surface, point, drag.grab, { w, h });
-      destination = { kind, surface: surface.id, ...box, rotated: drag.rotated };
-      const marker = document.createElement("span");
-      marker.className = "cp-placement-preview";
-      marker.style.cssText = `--column:${box.x + 1};--row:${box.y + 1};--item-w:${w};--item-h:${h};`;
-      if (box.x >= 0 && box.y >= 0 && box.x + w <= surface.w && box.y + h <= surface.h) zone.append(marker);
-      drag.preview = marker;
+      destination = gridDrop(zone, surface, point, drag.size, drag.rotated, drag.grab);
     }
+    let plan;
     try {
-      placementFor(drag.item, state, destination);
-      drag.destination = { actor, destination };
+      plan = previewMove(drag.item, actor, destination);
+      drag.destination = { actor, destination, plan };
     } catch (error) {
       drag.rejection = error.message;
     }
-    const feedback = drag.destination ? "cp-drop-ok" : "cp-drop-bad";
-    zone.classList.add(feedback);
-    drag.preview?.classList.add(feedback);
-    drag.highlight = zone;
+    drag.clear = showDrop(zone, destination, drag.size, drag.rejection, returnMessage(plan?.returns ?? []));
   }
 
   document.addEventListener("pointerdown", event => {
-    if (drag || event.button !== 0 || event.target.closest("button, input, select")) return;
+    if (drag || event.button !== 0 || event.isPrimary === false || event.target.closest("button, input, select")) return;
     const tile = event.target.closest("[data-inventory-item]");
     const actor = actorFor(tile?.closest("[data-inventory-actor]")?.dataset.inventoryActor);
     const item = actor?.items.get(tile?.dataset.inventoryItem);
@@ -61,7 +99,7 @@ export function registerInventoryDrag(actorFor) {
     const rect = tile.getBoundingClientRect();
     const size = physical(item);
     drag = {
-      pointer: event.pointerId, item, size, tile, rotated: Boolean(size.placement?.rotated),
+      pointer: event.pointerId, item, size, tile, stack: stackOf(item), rotated: Boolean(size.placement?.rotated),
       start: { x: event.clientX, y: event.clientY },
       grab: { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height },
     };
@@ -74,9 +112,13 @@ export function registerInventoryDrag(actorFor) {
       if (Math.hypot(point.x - drag.start.x, point.y - drag.start.y) < 5) return;
       drag.ghost = document.createElement("div");
       drag.ghost.className = "cp-drag-ghost";
-      drag.ghost.textContent = drag.item.name;
+      const art = document.createElement("img");
+      art.src = drag.item.img;
+      art.alt = drag.item.name;
+      drag.ghost.append(art);
       drag.tile.classList.add("cp-drag-source");
       document.body.append(drag.ghost);
+      if (drag.tile.isConnected && event.isTrusted && (event.buttons & 1)) drag.tile.setPointerCapture?.(event.pointerId);
     }
     event.preventDefault();
     drag.point = point;
@@ -85,21 +127,29 @@ export function registerInventoryDrag(actorFor) {
 
   window.addEventListener("keydown", event => {
     if (!drag?.ghost) return;
-    if (event.key === "Escape") return finish();
-    if (event.code !== "KeyR" || event.repeat || drag.size.w === drag.size.h) return;
-    event.preventDefault();
-    drag.rotated = !drag.rotated;
-    draw(drag.point);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return finish();
+    }
+    if (rotateInventoryDrag(drag, event)) draw(drag.point);
   }, true);
 
   window.addEventListener("pointerup", event => {
     if (drag?.pointer !== event.pointerId) return;
     if (drag.ghost) draw({ x: event.clientX, y: event.clientY });
-    const { item, destination, highlight, rejection } = drag;
+    const { item, destination, rejection } = drag;
     finish();
-    if (destination) void moveItem(item, destination.actor, destination.destination)
-      .catch(error => ui.notifications.warn(error.message));
-    else if (highlight && rejection) ui.notifications.warn(rejection);
+    if (destination) {
+      const operation = destination.remote ? requestLoot("put", { source: destination.remote,
+        target: item.actor.uuid, item: item.id, destination: destination.spot })
+        .then(() => Hooks.callAll(storageItemsChanged, destination.remote))
+        : destination.merge ? mergeStacks(item, destination.merge, ...destination.quantities)
+        : confirmDrop(destination.plan,
+          () => submitMove(item, destination.actor, destination.destination, destination.plan.expected));
+      void operation.catch(error => ui.notifications.warn(error.message));
+    }
+    else if (rejection) ui.notifications.warn(rejection);
   });
   window.addEventListener("pointercancel", finish);
   window.addEventListener("blur", finish);
