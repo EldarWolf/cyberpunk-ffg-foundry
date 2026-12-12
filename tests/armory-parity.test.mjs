@@ -328,7 +328,7 @@ test("attachment HP, integrated profiles, FFG range and native display preserve 
   globalThis.foundry = { utils: { randomID: () => "projection-test",
     setProperty(data, _path, value) { data.flags[moduleId].inventory = value; } } };
   t.after(() => delete globalThis.foundry);
-  assert.throws(() => planBuild(gun, state, { sight: mount.id }), /очков крепления/);
+  assert.throws(() => planBuild(gun, state, { sight: mount.id }), /Не хватает 1 HP/);
   mount.getFlag(moduleId, "attachment").hardpoints = 1;
   const planned = planBuild(gun, state, { sight: mount.id });
   const withAttachment = attachmentProfiles(state, planned.installed);

@@ -1,0 +1,44 @@
+<section class="cp-sheet-weapons" aria-label="{{label}}">
+  <h2>{{label}}</h2>
+  {{#unless editable}}<p>Только просмотр</p>{{/unless}}
+  {{#each weapons}}
+    <article class="cp-sheet-weapon" aria-label="{{name}}">
+      <header class="cp-sheet-weapon-name">
+        <img src="{{img}}" alt="" draggable="false">
+        <h3>{{name}}</h3>
+        {{#if ready}}<span>В руках</span>{{/if}}
+      </header>
+      {{#if editable}}
+        <div class="cp-sheet-weapon-profiles" role="group" aria-label="Профили · {{name}}">
+          {{#each profiles}}
+            <button type="button" data-cp-weapon-action="profile" data-item-id="{{../id}}" data-profile-id="{{id}}"
+              aria-pressed="{{active}}">{{label}}</button>
+          {{/each}}
+        </div>
+      {{else}}
+        <p>Профиль · {{profile.label}}</p>
+      {{/if}}
+      <div class="cp-sheet-weapon-info">
+        <span>{{profile.skill}}</span>
+        {{#if ammo}}
+          <span><strong>Боеприпасы</strong> · {{ammo.type}} · {{ammo.rounds}}/{{ammo.capacity}}</span>
+          {{#if ammo.status}}<span>{{ammo.status}}</span>{{/if}}
+          {{#if ammo.cooldown}}<span>Backpack · {{ammo.cooldown}} сек. игрового времени</span>{{/if}}
+        {{/if}}
+      </div>
+      {{#if editable}}
+        <div class="cp-sheet-weapon-actions">
+          <button type="button" data-cp-weapon-action="attack" data-item-id="{{id}}">Атака</button>
+          {{#if ammo}}
+            <button type="button" data-cp-weapon-action="reload" data-item-id="{{id}}">Перезарядить / сменить патроны</button>
+          {{/if}}
+          {{#if canEditMagazine}}
+            <button type="button" data-cp-weapon-action="magazine" data-item-id="{{id}}">Настроить магазин</button>
+          {{/if}}
+        </div>
+      {{/if}}
+    </article>
+  {{else}}
+    <p>Нет доступного оружия с профилями.</p>
+  {{/each}}
+</section>

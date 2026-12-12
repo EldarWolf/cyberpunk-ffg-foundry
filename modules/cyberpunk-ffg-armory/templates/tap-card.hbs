@@ -1,0 +1,14 @@
+<article class="cp-tap-card" data-cp-item-card="{{item.id}}" data-cp-location="{{item.location}}"
+  {{#if editable}}data-inventory-item="{{item.id}}"{{/if}} {{#if item.active}}data-active{{/if}}>
+  <button type="button" class="cp-tap-inspect" data-cp-inspect aria-label="Осмотреть {{item.name}}"
+    aria-haspopup="dialog" aria-expanded="false" data-tooltip-text="{{item.tooltip}}">
+    <span class="cp-tap-art">
+      <img class="cp-tap-glyph" src="{{item.icon}}" alt="" draggable="false">
+      <img src="{{item.img}}" alt="" draggable="false" data-tap-art>
+    </span>
+    <span><strong>{{item.name}}</strong><small>{{item.detail}}</small></span>
+  </button>
+  {{#if editable}}
+    <button type="button" class="cp-tap-more" data-cp-item-menu aria-label="Действия · {{item.name}}" aria-haspopup="menu" aria-expanded="false">…</button>
+  {{/if}}
+</article>

@@ -1,56 +1,75 @@
-<section class="cp-workbench">
-  <div class="cp-workbench-stage cp-sprite" role="img" aria-label="Внешний вид предмета">
-    <img src="{{sprite.baseImage}}" alt="" draggable="false" data-layer="base">
-    {{#each sprite.layers}}<img src="{{src}}" alt="" draggable="false" data-layer="{{slot}}" title="{{name}}">{{/each}}
+<section class="cp-workbench cp-modification">
+  <div class="cp-modification-scroll">
+    <div class="cp-modification-columns">
+      <section class="cp-modification-build" aria-label="Сборка" data-cp-fit-zone="build" {{#if fitting}}data-cp-fit-target="build"{{/if}}>
+        <h2 tabindex="-1" data-cp-modification-heading>Сборка</h2>
+        <div class="cp-workbench-stage">
+          {{> cpArmorySprite sprite=sprite name="сборки"}}
+        </div>
+        {{#if parts.length}}
+          <ul class="cp-modification-parts" aria-label="Детали сборки">
+            {{#each parts}}
+              <li class="cp-modification-part">
+                <div>
+                  <strong>{{name}}</strong>
+                  <small>{{category}}{{#if legacyKey}} · старый ключ «{{legacyKey}}»{{/if}}</small>
+                  {{#if replaces}}<small>Снимется: {{replaces}}</small>{{/if}}
+                </div>
+                <span class="cp-modification-cost">{{cost}} HP</span>
+                {{#if ../fitting}}
+                  <button type="button" data-action="removeAttachment" data-slot="{{slot}}" data-focus-key="remove-{{slot}}"
+                    aria-label="Снять {{name}}">Снять</button>
+                {{/if}}
+              </li>
+            {{/each}}
+          </ul>
+        {{else}}<p class="cp-modification-empty">В сборке нет модулей.</p>{{/if}}
+      </section>
+      <section class="cp-modification-options" aria-label="Совместимые модули">
+        <div class="cp-modification-budget{{#if budget.missing}} cp-modification-over{{/if}}">
+          <div class="cp-modification-heading"><h2>Очки крепления</h2><strong>{{budget.used}} / {{budget.capacity}} HP</strong></div>
+          <div class="cp-modification-meter" aria-hidden="true"><span style="--cp-hp-fill:{{fill}}%"></span></div>
+          <p role="status">{{#if budget.missing}}{{budget.problem}}{{else}}Свободно {{budget.remaining}} HP{{/if}}</p>
+        </div>
+        <h3>Совместимые модули</h3>
+        {{#if available.length}}
+          <ul class="cp-modification-modules">
+            {{#each available}}
+              <li data-cp-fit-source="{{id}}" class="cp-modification-module">
+                <span class="cp-modification-grip" title="Перетащить на сборку" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>
+                <button type="button" class="cp-modification-choice" data-action="stageAttachment" data-item-id="{{id}}"
+                  data-focus-key="candidate-{{id}}" aria-pressed="{{selected}}">
+                  <img src="{{img}}" alt="" draggable="false">
+                  <span><strong>{{name}}</strong><small>{{category}}{{#if selected}} · В черновике{{/if}}</small></span>
+                  <span class="cp-modification-cost">{{cost}} HP</span>
+                </button>
+                {{#if effects.length}}
+                  <details><summary>Эффекты</summary><ul>{{#each effects}}<li>{{this}}</li>{{/each}}</ul></details>
+                {{/if}}
+              </li>
+            {{/each}}
+          </ul>
+          <p class="cp-fit-status" role="status">Выбери модуль или перетащи его на сборку.</p>
+        {{else}}
+          {{#if fitting}}<p>В доступном инвентаре нет совместимых модулей.</p>
+          {{else if stale}}<p>Сборка изменилась. Сбрось черновик, чтобы загрузить текущее состояние.</p>
+          {{else}}<p>Только просмотр.</p>{{/if}}
+        {{/if}}
+        {{#if canSetup}}<button type="button" data-action="setupWorkbench" data-focus-key="setup">Параметры платформы</button>{{/if}}
+        {{#if canMakeFixtures}}<button type="button" data-action="fixtureWorkbench">Создать тестовые обвесы</button>{{/if}}
+      </section>
+    </div>
   </div>
-  <div class="cp-workbench-slots">
-    {{#each slots}}
-      <div class="cp-workbench-slot" data-cp-fit-zone="{{key}}" {{#if ../fitting}}data-cp-fit-target="{{key}}"{{/if}}>
-        <strong>{{label}}</strong>
-        <small>{{#if current}}{{current}}{{else}}Свободно{{/if}}</small>
-        {{#if ../editable}}<label>Черновик · {{label}}
-          <select data-slot="{{key}}" {{#if ../disabled}}disabled{{/if}}>
-            {{#each choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
-          </select>
-        </label>{{/if}}
+  <footer class="cp-modification-footer">
+    <div class="cp-modification-summary">
+      {{#if effects.length}}<ul aria-label="Изменения сборки">{{#each effects}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+      {{#unless budget.missing}}{{#if problem}}<p class="cp-modification-error" role="status">{{problem}}</p>{{/if}}{{/unless}}
+    </div>
+    {{#if editable}}
+      <div class="cp-modification-actions">
+        <button type="button" data-action="resetWorkbench" data-focus-key="reset" {{#unless dirty}}{{#unless stale}}disabled{{/unless}}{{/unless}}>Сбросить</button>
+        <button type="button" data-action="applyWorkbench" data-focus-key="apply" {{#unless canApply}}disabled{{/unless}}>Применить</button>
       </div>
-    {{/each}}
-  </div>
-  {{#if fitting}}
-    <p class="cp-fit-status" role="status">Перетащи обвес на его точку крепления или выбери «Установить».</p>
-    {{#if available.length}}
-      <ul class="cp-loot-items cp-workbench-parts" aria-label="Доступные обвесы">
-        {{#each available}}<li data-cp-fit-source="{{id}}">
-          <img src="{{img}}" alt="" draggable="false">
-          <div><strong>{{name}}</strong><small>{{label}}</small></div>
-          <button type="button" data-action="fitAttachment" data-item-id="{{id}}" data-fit-slot="{{slot}}"
-            aria-label="Установить {{name}}, {{label}}">Установить</button>
-        </li>{{/each}}
-      </ul>
-    {{else}}<p>В доступном инвентаре нет совместимых обвесов.</p>{{/if}}
-  {{/if}}
-  <p>Очки крепления FFG: {{used}} / {{capacity}}</p>
-  {{#if armour}}<p>Поглощение {{armour.soak}} · защита {{armour.defence}}</p>{{/if}}
-  {{#if changes.length}}<ul class="cp-workbench-comparison" aria-label="Изменения профиля">{{#each changes}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
-  {{#if returns.length}}<ul class="cp-workbench-comparison" aria-label="Возврат обвесов">
-    {{#each returns}}<li>{{name}} → {{destination}}</li>{{/each}}
-  </ul>{{/if}}
-  {{#if problem}}<p role="status">{{problem}}</p>{{/if}}
-  {{#if profiles.length}}<table class="cp-workbench-stats" aria-label="Предпросмотр профилей">
-    <thead><tr><th>Профиль</th><th>Базовый урон</th><th>Крит</th><th>Усиление</th><th>Помеха</th></tr></thead>
-    <tbody>
-    {{#each profiles}}
-      <tr title="{{mods}}"><th scope="row">{{label}}</th><td>{{damage}}</td><td>{{critical}}</td><td>{{boost}}</td><td>{{setback}}</td></tr>
-    {{/each}}
-    </tbody>
-  </table>{{/if}}
-  {{#if stale}}<p>Сборка изменилась. {{#if inline}}Сбрось черновик, чтобы загрузить текущее состояние.{{else}}Открой верстак заново.{{/if}}</p>{{/if}}
-  {{#if editable}}
-  <footer class="cp-workbench-actions">
-    <button type="button" data-action="applyWorkbench" {{#unless canApply}}disabled{{/unless}}>Применить</button>
-    {{#if inline}}<button type="button" data-action="resetWorkbench">Сбросить черновик</button>{{else}}<button type="button" data-action="closeWorkbench">Закрыть</button>{{/if}}
-    {{#if canSetup}}<button type="button" data-action="setupWorkbench">Настройка слотов</button>{{/if}}
-    {{#if canMakeFixtures}}<button type="button" data-action="fixtureWorkbench">Создать тестовые обвесы</button>{{/if}}
+    {{/if}}
   </footer>
-  {{/if}}
 </section>

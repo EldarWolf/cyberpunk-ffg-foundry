@@ -50,13 +50,19 @@ export function makeShot(profile, result) {
   };
 }
 
-export function spendShot(state, profile, attackId) {
-  if (!profile.loaded || profile.magazine?.tracking === "narrative") return state;
+export function spendShot(state, profile, attackId, { loadId, countLimited = false } = {}) {
+  const { loaded } = profile;
+  if (!loaded) return state;
+  const magazine = magazineFor(state, profile);
+  const identified = loadId && !loaded.loadId ? { ...loaded, loadId } : loaded;
+  const charged = magazine?.tracking === "narrative" ? identified : consumeRounds(identified, magazine?.consumePerShot ?? 1);
+  if (charged === loaded) return state;
+  const next = countLimited ? { ...charged, limitedSpent: (loaded.limitedSpent ?? 0) + 1 } : charged;
   return {
     ...state,
     lastAttackId: attackId,
     profiles: state.profiles.map(entry => entry.id === profile.id
-      ? { ...entry, loaded: consumeRounds(entry.loaded, entry.magazine?.consumePerShot ?? 1) }
+      ? { ...entry, loaded: next }
       : entry),
   };
 }

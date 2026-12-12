@@ -1,0 +1,224 @@
+{{#*inline "riggerIcon"}}
+  <span class="cp-vci-icon cp-vci-icon--{{this}}" aria-hidden="true"></span>
+{{/inline}}
+
+{{#*inline "riggerPortrait"}}
+  <span class="cp-vci-portrait">
+    {{> riggerIcon "solo"}}
+    {{#if this}}<img src="{{this}}" alt="" data-rigger-portrait>{{/if}}
+  </span>
+{{/inline}}
+
+{{#*inline "riggerRows"}}
+  <div class="cp-rigger-roster">
+    {{#each rows}}
+      <button type="button" class="cp-vci-row" data-action="selectCraft" data-id="{{id}}" name="rigger-row-{{id}}"
+            aria-pressed="{{#if selected}}true{{else}}false{{/if}}">
+        {{> riggerPortrait portrait}}
+        <span class="cp-vci-row-info">
+          <strong>{{label}}</strong>
+          {{#if role}}<small>{{role}} · {{telemetry.endurance}}</small>{{/if}}
+          <span class="cp-vci-state" data-state="{{code}}">{{> riggerIcon statusIcon}} {{status}}{{#if active}} · Управление активно{{/if}}</span>
+        </span>
+      </button>
+    {{/each}}
+  </div>
+{{/inline}}
+
+{{#*inline "riggerActions"}}
+  {{#if canManage}}
+    <div class="cp-rigger-actions cp-vci-controls">
+      {{#if stored}}
+        {{#if canUseStored}}
+          {{#if reserve}}
+            <button type="button" class="cp-rigger-primary" data-action="storedControl" data-command="activate" name="rigger-activate">
+              {{> riggerIcon "activate"}} Активировать
+            </button>
+          {{else}}
+            <button type="button" data-action="storedControl" data-command="reserve" name="rigger-reserve">
+              {{> riggerIcon "reserve"}} В резерв
+            </button>
+          {{/if}}
+        {{/if}}
+        <button type="button" data-action="storedControl" data-command="detach" name="rigger-detach">
+          {{> riggerIcon "detach"}} Отвязать
+        </button>
+      {{else}}
+        {{#if canTake}}
+          <button type="button" class="cp-rigger-primary" data-action="riggerControl" data-command="take" name="rigger-take">
+            {{> riggerIcon "drive"}} Взять управление
+          </button>
+        {{/if}}
+        {{#if reserve}}
+          <button type="button" data-action="riggerControl" data-command="deploy" name="rigger-deploy">
+            {{> riggerIcon "activate"}} Развернуть
+          </button>
+        {{else}}
+          <button type="button" data-action="riggerControl" data-command="reserve" name="rigger-reserve">
+            {{> riggerIcon "reserve"}} В резерв
+          </button>
+        {{/if}}
+      {{/if}}
+    </div>
+  {{/if}}
+{{/inline}}
+
+<div class="cp-rigger" {{#if pilot}}data-pilot{{/if}}>
+  <header class="cp-vci-header">
+    <div><p class="cp-vci-brand">Контур <span>/</span> VCI</p><h2>Риггерская консоль</h2></div>
+    {{#if current}}
+      <span class="cp-vci-state" data-state="{{current.code}}">{{> riggerIcon current.statusIcon}} {{current.status}}</span>
+    {{/if}}
+  </header>
+
+  <nav class="cp-rigger-actions cp-vci-tabs" aria-label="Разделы консоли">
+    <button type="button" data-action="riggerTab" data-tab="solo" name="rigger-solo" aria-pressed="{{#if reserve}}false{{else}}{{#if solo}}true{{else}}false{{/if}}{{/if}}">
+      {{> riggerIcon "solo"}} Один дрон
+    </button>
+    <button type="button" data-action="riggerTab" data-tab="deployed" name="rigger-swarm" aria-pressed="{{#if swarm}}true{{else}}false{{/if}}">
+      {{> riggerIcon "swarm"}} Рой
+    </button>
+    <button type="button" data-action="riggerTab" data-tab="reserve" name="rigger-hangar" aria-pressed="{{#if reserve}}true{{else}}false{{/if}}">
+      {{> riggerIcon "hangar"}} Хранилище
+    </button>
+    {{#if isGM}}
+      <button type="button" class="cp-vci-admin" data-action="addCraft" name="rigger-authoring">
+        {{> riggerIcon "add"}} Добавить аппарат
+      </button>
+    {{/if}}
+  </nav>
+
+  <p data-rigger-error role="alert">{{error}}</p>
+
+  {{#if ownChannel}}
+    <button type="button" class="cp-vci-release" data-action="riggerControl" data-command="release" name="rigger-release">
+      {{> riggerIcon "drive"}} Вернуться к персонажу
+    </button>
+  {{/if}}
+
+  {{#if reserve}}
+    <section class="cp-vci-panel cp-vci-hangar" aria-label="Хранилище">
+      <h3>{{> riggerIcon "hangar"}} Резерв</h3>
+      {{#if canDrop}}
+        <div class="cp-rigger-drop" data-rigger-drop>
+          {{> riggerIcon "add"}}
+          <div><strong>Добавить дрона</strong><p>Перетащи актора из каталога Actors</p></div>
+        </div>
+      {{/if}}
+      {{#if rows.length}}
+        {{> riggerRows}}
+        <div class="cp-vci-reserve-detail">
+          <div><small>Выбран в резерве</small><h3>{{current.label}}</h3>
+          {{#if current.telemetry}}<p>Прочность {{current.telemetry.endurance}} · Броня {{current.telemetry.armour}}</p>{{/if}}</div>
+          {{> riggerActions}}
+        </div>
+      {{else}}
+        <div class="cp-vci-empty">{{> riggerIcon "hangar"}} <p>Резерв пуст.</p></div>
+      {{/if}}
+    </section>
+  {{else}}
+    {{#if current}}
+      <div class="cp-vci-layout {{#if solo}}cp-vci-layout--solo{{/if}}">
+        {{#if swarm}}
+          <aside class="cp-vci-panel cp-vci-list" aria-label="Аппараты роя">
+            <h3>{{> riggerIcon "swarm"}} Рой <small>{{rows.length}}</small></h3>
+            {{> riggerRows}}
+          </aside>
+        {{/if}}
+
+        <section class="cp-vci-panel cp-vci-telemetry" aria-label="Телеметрия">
+          <header><span>{{> riggerIcon "feed"}} Телеметрия</span>{{#if drone}}<strong>{{modeLabel}}</strong>{{/if}}</header>
+          <div class="cp-vci-display">
+            <div class="cp-vci-reticle">{{> riggerPortrait current.portrait}}</div>
+            <div class="cp-vci-ident">
+              <strong>{{current.label}}</strong>
+              <small>{{#if stored}}Мировой актор{{else}}{{#if active}}Управление активно{{else}}Сценическое назначение{{/if}}{{/if}}</small>
+            </div>
+          </div>
+          {{> riggerActions}}
+        </section>
+
+        <aside class="cp-vci-panel cp-rigger-summary" aria-label="Сводка аппарата">
+          <h3>{{> riggerIcon "inspect"}} Сводка{{#if current.role}} <small>{{current.role}}</small>{{/if}}</h3>
+          {{#if drone}}
+            <dl class="cp-rigger-stats">
+              <div><dt>{{> riggerIcon "hull"}} Прочность</dt><dd>{{drone.endurance}}</dd></div>
+              <div title="Поглощение / ближняя / дальняя защита"><dt>{{> riggerIcon "armor"}} Броня</dt><dd>{{drone.armour}}</dd></div>
+              {{#if drone.hasSpeed}}<div><dt>{{> riggerIcon "speed"}} Скорость</dt><dd>{{drone.speed}}</dd></div>{{/if}}
+            </dl>
+            {{#if canCheck}}
+              <div class="cp-vci-mode">
+                {{> riggerIcon "dive"}}
+                <label>Источник пула
+                  {{#if canChooseMode}}
+                    <select name="rigger-mode" data-rigger-mode>
+                      <option value="basic" {{#unless pilot}}selected{{/unless}}>Basic Mode</option>
+                      <option value="pilot" {{#if pilot}}selected{{/if}}>Полное погружение</option>
+                    </select>
+                    <small class="cp-vci-caption">{{#if pilot}}Персонаж + система{{else}}Аппарат{{/if}}</small>
+                  {{else}}
+                    <strong>Basic Mode · аппарат</strong>
+                  {{/if}}
+                </label>
+              </div>
+            {{/if}}
+            {{#if profiles.length}}
+              <section class="cp-rigger-lines" aria-label="Профили">
+                <h4>Профили</h4>
+                {{#if canCheck}}{{#unless canProfile}}<p>Для профильной атаки возьми жетон под управление.</p>{{/unless}}{{/if}}
+                {{#each profiles}}
+                  <div><span><strong>{{label}}</strong><small>{{name}}{{#if hasRounds}} · {{rounds}} шт.{{/if}}</small></span>
+                    {{#if @root.canProfile}}<button type="button" data-action="droneRoll" data-item="{{item}}" data-profile="{{id}}"
+                      aria-label="Бросок · {{label}}" name="rigger-profile-{{item}}-{{id}}">Бросок</button>{{/if}}</div>
+                {{/each}}
+              </section>
+            {{/if}}
+            {{#if skills.length}}
+              <section class="cp-rigger-lines" aria-label="Навыки">
+                <h4>Навыки</h4>
+                {{#each skills}}
+                  <div><span>{{label}} · {{rank}}</span>{{#if @root.canSkill}}
+                    <button type="button" data-action="droneRoll" data-skill="{{key}}" aria-label="Бросок · {{label}}"
+                      name="rigger-skill-{{key}}">Бросок</button>{{/if}}</div>
+                {{/each}}
+              </section>
+            {{/if}}
+          {{else}}
+            <p>{{current.status}}</p>
+          {{/if}}
+        </aside>
+      </div>
+    {{else}}
+      <div class="cp-vci-panel cp-vci-empty">
+        {{> riggerIcon "swarm"}}
+        <p>Нет развёрнутых аппаратов.</p>
+        <button type="button" data-action="riggerTab" data-tab="reserve">Открыть хранилище</button>
+      </div>
+    {{/if}}
+  {{/if}}
+
+  {{#if configure}}
+    <form class="cp-vci-panel cp-rigger-setup" data-rigger-setup aria-label="Назначение аппарата">
+      <label>Несвязанный жетон
+        <select name="tokenUuid">
+          <option value="">Без жетона</option>
+          {{#each tokens}}<option value="{{uuid}}" data-actor="{{actorId}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      </label>
+      <label>Актор дрона
+        <select name="droneId">
+          <option value="">Выбрать актора</option>
+          {{#each bases}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+      </label>
+      <label>Сложность проверки <input name="difficulty" type="number" step="1" min="0" value="{{form.difficulty}}"></label>
+      <label class="cp-rigger-switch"><input name="online" type="checkbox" {{#if form.online}}checked{{/if}}> Связь установлена</label>
+      <label class="cp-rigger-switch"><input name="reserve" type="checkbox" {{#if form.reserve}}checked{{/if}}> Хранить в резерве</label>
+      <div class="cp-rigger-actions">
+        <button type="button" data-action="saveCraft">Сохранить назначение</button>
+        {{#if editing}}<button type="button" data-action="removeCraft">Снять назначение</button>{{/if}}
+        <button type="button" data-action="markStoredDrone" title="Запоминает выбранного актора и указанную сложность проверки">Пометить как дрон для хранилища</button>
+      </div>
+    </form>
+  {{/if}}
+</div>

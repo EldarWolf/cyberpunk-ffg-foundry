@@ -2,6 +2,8 @@ import { accessToSurface, containerData, descendants } from "./containers.mjs";
 import { destinationForPickup, firstFit, itemTransferOperations, physical, physicalItem, preflightInventoryBatch,
   snapshot, writeInventory } from "./inventory.mjs";
 import { moduleId } from "./profiles.mjs";
+import { gridArt } from "./inventory-art.mjs";
+import { storageSurfaceId } from "./storage.mjs";
 import { storageConfiguration } from "./storage.mjs";
 
 export const creditsPath = "system.stats.credits.value";
@@ -22,21 +24,25 @@ function tradeItem(item, state, side, rates) {
   if (!physicalItem(item)) return null;
   if ((item._source?.flags ?? item.flags)?.["cm-core"]?.currency?.id === "credits") return null;
   const data = physical(item);
-  const { w, h, backpack, equippedSlot, worn } = data;
+  const { w, h, mask, backpack, equippedSlot, worn } = data;
   const surface = state.bySurface.get(data.placement?.surface);
   if (surface && !accessToSurface(state, surface).allowed) return null;
   const quantity = nonnegativeInteger(item.system?.quantity?.value ?? 1);
   const basePrice = nonnegativeInteger(item.system?.price?.value);
-  if (!quantity || basePrice === null || (backpack && quantity !== 1)) return null;
+  if (!quantity || basePrice === null || (containerData(data) && quantity !== 1)) return null;
   const buy = side === "buy";
   const price = (buy ? Math.ceil : Math.floor)(basePrice * (buy ? rates.buyPercent : rates.sellPercent) / 100);
   if (!Number.isSafeInteger(price)) return null;
   const contentsCount = containerData(data) ? descendants(state, item).length : 0;
-  return { id: item.id, name: item.name, img: item.img, w, h, backpack: Boolean(backpack), quantity,
+  const stored = buy && data.placement?.surface === storageSurfaceId;
+  const category = item.getFlag(moduleId, "ammo") ? "ammo" : item.getFlag(moduleId, "attachment") ? "attachment"
+    : containerData(data) ? "container" : item.type;
+  return { id: item.id, name: item.name, img: item.img, w, h, mask, backpack: Boolean(backpack), quantity,
+    art: gridArt(item, data), placement: stored ? data.placement : null, category,
     type: item.type, price, contentsCount, equipped: Boolean(equippedSlot || worn || item.system?.equippable?.equipped) };
 }
 
-function tradeEntries(merchant, buyer, side, config) {
+export function tradeEntries(merchant, buyer, side, config) {
   const actor = side === "buy" ? merchant : buyer;
   const state = snapshot(actor);
   const rates = storageConfiguration(config ?? merchant.getFlag?.(moduleId, "storage"));
@@ -49,12 +55,13 @@ function tradeEntries(merchant, buyer, side, config) {
 export function merchantSnapshot(merchant, buyer, config) {
   return {
     credits: creditsOf(buyer),
+    portrait: merchant.img,
     stock: tradeEntries(merchant, buyer, "buy", config).map(({ entry }) => entry),
     inventory: tradeEntries(merchant, buyer, "sell", config).map(({ entry }) => entry),
   };
 }
 
-function walletUpdate(buyer, balance, receipts) {
+export function walletUpdate(buyer, balance, receipts) {
   if (buyer.isToken) {
     const token = buyer.token;
     return { action: "update", documentName: "Token", parent: token.parent, updates: [{

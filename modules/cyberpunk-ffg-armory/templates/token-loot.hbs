@@ -1,0 +1,36 @@
+<section class="cp-token-loot" aria-busy="{{#if busy}}true{{else}}false{{/if}}">
+  <div class="cp-token-loot-layout">
+    <section class="cp-token-loot-source" aria-label="Добыча">
+      <h2 class="cp-inventory-tab" tabindex="-1" data-storage-focus="loot-source">Добыча</h2>
+      <div class="cp-token-loot-scroll" data-cp-loot-scroll data-storage-scroll="loot-source">
+        {{#if loot.tiles.length}}
+          <div class="cp-grid" data-cp-token-loot-grid role="group" aria-label="Предметы источника"
+            style="--grid-w:{{loot.w}}; --grid-h:{{loot.h}};">
+            {{#each loot.tiles}}
+              <div class="cp-grid-item {{#if rotated}}cp-rotated{{/if}} {{#if masked}}cp-masked-item{{/if}}"
+                data-storage-item="{{id}}" data-cp-item-card="{{id}}" {{#if overflow}}data-cp-overflow{{/if}} style="{{style}}">
+                <button type="button" class="cp-tile-art" title="{{name}}" data-tooltip="{{name}}" aria-label="Осмотреть {{name}}"
+                  aria-haspopup="dialog" data-action="preview" data-item-id="{{id}}">
+                  <span class="cp-loot-art-viewport">
+                    <span class="cp-sprite-fit" data-cp-fit-sprite>
+                      {{#if art.sprite}}{{> cpArmorySprite this sprite=art.sprite}}
+                      {{else}}<span class="cp-sprite"><img src="{{art.src}}" alt="" draggable="false"></span>{{/if}}
+                    </span>
+                  </span>
+                  {{#if quantity}}<span class="cp-stock">{{quantity}}</span>{{/if}}
+                </button>
+              </div>
+            {{/each}}
+          </div>
+        {{else}}
+          {{#if selected}}<p>Здесь ничего не осталось.</p>{{/if}}
+        {{/if}}
+      </div>
+    </section>
+    {{#if silhouette}}<section class="cp-token-loot-recipient" data-cp-loot-recipient data-storage-scroll="loot-recipient" aria-label="{{recipient}}">
+      <h2>{{recipient}}</h2>
+      {{> cpArmoryBoard}}
+    </section>{{/if}}
+  </div>
+  <p class="cp-token-loot-status" role="status">{{#if busy}}Проверяю добычу…{{else}}{{status}}{{/if}}</p>
+</section>

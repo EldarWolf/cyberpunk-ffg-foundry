@@ -1,13 +1,17 @@
 import { escapeHtml, promptForm } from "./grid-editor.mjs";
-import { availableSources, requestLoot, visibleLootSources } from "./loot.mjs";
+import { availableSources, lootAuthorityAvailable, requestLoot, visibleLootSources } from "./loot.mjs";
 import { physical, physicalItem } from "./inventory.mjs";
 import { creditsOf } from "./merchant.mjs";
 import { moduleId } from "./profiles.mjs";
 import { storageConfiguration, storageSurfaceId } from "./storage.mjs";
-import { cellAt, displayTrack, footprint } from "./grid.mjs";
+import { cellAt, displayTrack, footprint, maskStyle } from "./grid.mjs";
+import { tokenLootApplication } from "./token-loot.mjs";
+import { merchantApplication } from "./merchant-window.mjs";
+import { scopeMatches, storageItemsChanged, watchStorageDocuments } from "./storage-updates.mjs";
+import { saveStorageView } from "./storage-view.mjs";
 
 export const lootDirectoryChanged = `${moduleId}.lootDirectoryChanged`;
-export const storageItemsChanged = `${moduleId}.storageItemsChanged`;
+export { storageItemsChanged };
 
 export function configureStorage(document) {
   const actor = document?.documentName === "Token" ? document.actor : document;
@@ -37,6 +41,11 @@ export function configureStorage(document) {
 
 export function registerLootWindow() {
   const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+  const lootTemplates = foundry.applications.handlebars.loadTemplates({
+    cpArmoryBoard: `modules/${moduleId}/templates/inventory-board.hbs`,
+    cpArmorySurfaces: `modules/${moduleId}/templates/inventory-surfaces.hbs`,
+    cpArmorySprite: `modules/${moduleId}/templates/weapon-sprite.hbs`,
+  });
   const open = new Map();
   const checking = new Map();
 
@@ -118,11 +127,11 @@ export function registerLootWindow() {
 
     static PARTS = { body: { template: `modules/${moduleId}/templates/loot-window.hbs` } };
 
-    constructor(actor, trade) {
-      super({ window: { title: `${trade ? "Торговля" : "Добыча"} · ${actor.name}` } });
+    constructor(actor, trade, { key = `${actor.uuid}:${trade}`, title = `${trade ? "Торговля" : "Добыча"} · ${actor.name}` } = {}) {
+      super({ window: { title } });
       this.actor = actor;
       this.trade = trade;
-      this.windowKey = `${actor.uuid}:${trade}`;
+      this.windowKey = key;
       this.items = [];
       this.inventory = [];
     }
@@ -144,13 +153,17 @@ export function registerLootWindow() {
     }
 
     applySnapshot(data) {
+      if (this.status === this.syncError) this.status = "";
+      this.syncError = null;
       this.items = this.trade ? data.stock : data;
       if (this.trade) this.inventory = data.inventory;
+      this.snapshotSource = this.source;
     }
 
     async request(action, item, fields = {}) {
       if (!this.source || this.busy) return;
       this.busy = true;
+      this.requestEpoch = (this.requestEpoch ?? 0) + 1;
       this.status = "";
       const source = this.source;
       await this.render();
@@ -159,40 +172,78 @@ export function registerLootWindow() {
         if (this.source === source) this.applySnapshot(data);
         if (action === "take" || action === "buy") this.status = "Вещь в инвентаре.";
         if (action === "sell") this.status = `Продано за ${fields.price} кр.`;
+        if (action === "cart" && this.source === source) {
+          this.cartCommitted?.(source);
+          this.status = "Сделка проведена.";
+        }
       } catch (error) {
         this.status = error.message;
-        if (["take", "buy", "sell"].includes(action) && this.source === source) {
+        if (this.fixedSource && action === "inspect") this.items = [];
+        if (["take", "buy", "sell", "cart"].includes(action) && this.source === source
+          && (!this.trade || lootAuthorityAvailable())) {
           try {
             const data = await requestLoot(this.trade ? "shop" : "inspect", { source, target: this.actor.uuid });
             if (this.source === source) this.applySnapshot(data);
           } catch {
-            this.items = [];
-            this.inventory = [];
+            if (!this.trade || lootAuthorityAvailable()) {
+              this.items = [];
+              this.inventory = [];
+              this.snapshotSource = null;
+            }
           }
         }
       } finally {
         this.busy = false;
         if (this.rendered) {
           await this.render();
-          if (this.refreshAccess) {
-            this.refreshAccess = false;
-            await this.invalidate();
-          }
+          if (this.syncQueued) this.invalidate();
         }
       }
     }
 
-    async invalidate() {
+    invalidate() {
       if (!this.rendered) return;
-      if (this.busy) {
-        this.refreshAccess = true;
-        return;
+      this.syncQueued = true;
+      if (this.busy || this.syncing || this.activeDrag || this.syncTimer !== undefined) return;
+      this.syncTimer = setTimeout(() => {
+        this.syncTimer = undefined;
+        void this.synchronize().catch(error => console.warn("Cyberpunk FFG Armory | Storage refresh failed", error));
+      }, 45);
+    }
+
+    async synchronize() {
+      if (!this.rendered || this.busy || this.syncing || this.activeDrag) return;
+      this.syncQueued = false;
+      this.syncing = true;
+      const source = this.source;
+      const epoch = this.requestEpoch;
+      const current = () => this.rendered && this.source === source && this.requestEpoch === epoch && !this.busy;
+      try {
+        if (!source || !this.actor.isOwner || !visibleLootSources(this.actor).some(entry => entry.id === source)) {
+          this.items = [];
+          this.inventory = [];
+          this.snapshotSource = null;
+        } else if (!this.trade || lootAuthorityAvailable()) {
+          const data = await requestLoot(this.trade ? "shop" : "inspect", { source, target: this.actor.uuid });
+          if (!current()) return;
+          if (this.activeDrag) { this.syncQueued = true; return; }
+          this.applySnapshot(data);
+        }
+        if (current()) await this.render();
+      } catch (error) {
+        if (!current()) return;
+        if (!this.trade || lootAuthorityAvailable()) {
+          this.items = [];
+          this.inventory = [];
+          this.snapshotSource = null;
+        }
+        this.status = error.message;
+        this.syncError = error.message;
+        await this.render();
+      } finally {
+        this.syncing = false;
+        if (this.syncQueued) this.invalidate();
       }
-      this.items = [];
-      this.inventory = [];
-      const sources = visibleLootSources(this.actor);
-      if (sources.some(source => source.id === this.source)) await this.request(this.trade ? "shop" : "inspect");
-      else await this.render();
     }
 
     _onRender(context, options) {
@@ -238,7 +289,7 @@ export function registerLootWindow() {
 
     async _prepareContext(options) {
       const context = await super._prepareContext(options);
-      const sources = visibleLootSources(this.actor).filter(entry => (entry.kind === "merchant") === this.trade).map(entry => ({
+      const sources = visibleLootSources(this.actor).filter(entry => this.actor.isOwner && (entry.kind === "merchant") === this.trade).map(entry => ({
         w: 10, h: 10, ...entry, selected: this.source === entry.id,
         label: { stash: "Схрон", npc: "Поверженный NPC", merchant: "Торговец", ground: "Общее хранилище сцены" }[entry.kind],
       }));
@@ -247,6 +298,7 @@ export function registerLootWindow() {
         this.source = null;
         this.items = [];
         this.inventory = [];
+        this.snapshotSource = null;
         this.status = this.trade ? "Ведущий закрыл торговлю." : "Ведущий закрыл доступ к добыче.";
       }
       const items = (this.selling ? this.inventory : this.items).map(item =>
@@ -254,7 +306,10 @@ export function registerLootWindow() {
       const trade = this.trade;
       const canPlace = ["stash", "ground"].includes(selected?.kind);
       const tiles = canPlace ? this.items.filter(item => item.placement?.surface === storageSurfaceId)
-        .map(item => ({ ...item, style: displayTrack({ ...item.placement, ...footprint(item, item.placement.rotated) }) })) : [];
+        .map(item => {
+          const box = { ...item.placement, ...footprint(item, item.placement.rotated) };
+          return { ...item, style: `${displayTrack(box)};${maskStyle(box)}` };
+        }) : [];
       return { ...context, sources, selected, items, tiles, busy: this.busy, status: this.status, trade, canPlace,
         actorUuid: this.actor.uuid, canPack: canPlace && game.user.isGM,
         selling: Boolean(this.selling), credits: trade ? creditsOf(this.actor) : null,
@@ -262,17 +317,36 @@ export function registerLootWindow() {
         verb: trade ? (this.selling ? "Продать" : "Купить") : "Забрать" };
     }
 
+    async render(options) {
+      const restore = saveStorageView(this.element);
+      const result = await super.render(options);
+      restore(this.element);
+      return result;
+    }
+
     async close(options) {
+      this.requestEpoch = (this.requestEpoch ?? 0) + 1;
+      clearTimeout(this.syncTimer);
+      this.syncTimer = undefined;
       open.delete(this.windowKey);
       return super.close(options);
     }
   }
 
+  const TokenLoot = tokenLootApplication(LootWindow);
+  const Merchant = merchantApplication(LootWindow);
   Hooks.on(lootDirectoryChanged, () => {
-    for (const app of open.values()) if (app.rendered) void app.invalidate();
+    for (const app of open.values()) if (app.rendered) app.invalidate();
   });
   Hooks.on(storageItemsChanged, id => {
-    for (const app of open.values()) if (app.source === id) void app.invalidate();
+    for (const app of open.values()) if (app.source === id) app.invalidate();
+  });
+  Hooks.on("userConnected", user => {
+    if (!user.isGM) return;
+    for (const app of open.values()) if (app.trade) app.invalidate();
+  });
+  watchStorageDocuments(scope => {
+    for (const app of open.values()) if (scopeMatches(scope, app.actor)) app.invalidate();
   });
   Hooks.on("canvasReady", () => Hooks.callAll(lootDirectoryChanged));
   Hooks.on("updateToken", (_token, changes) => {
@@ -281,8 +355,10 @@ export function registerLootWindow() {
 
   return async (actor, trade = false, source = null, { verifyAccess = false } = {}) => {
     if (actor?.type !== "character" || !actor.isOwner) return;
-    const key = `${actor.uuid}:${trade}`;
+    const direct = verifyAccess && !trade;
+    const key = direct ? `${actor.uuid}:loot:${source}` : `${actor.uuid}:${trade}`;
     let data;
+    let entry;
     if (verifyAccess) {
       if (checking.get(key)?.source === source) return;
       const attempt = { source };
@@ -290,7 +366,8 @@ export function registerLootWindow() {
       try {
         data = await requestLoot(trade ? "shop" : "inspect", { source, target: actor.uuid });
         if (checking.get(key) !== attempt) return;
-        if (!actor.isOwner || !visibleLootSources(actor).some(entry => entry.id === source)) {
+        entry = visibleLootSources(actor).find(entry => entry.id === source);
+        if (!actor.isOwner || !entry) {
           throw new Error("Источник больше недоступен.");
         }
       } catch (error) {
@@ -302,10 +379,12 @@ export function registerLootWindow() {
     }
     let app = open.get(key);
     if (!app) {
-      app = new LootWindow(actor, trade);
+      if (direct || trade) await lootTemplates;
+      app = direct ? new TokenLoot(actor, entry, key) : trade ? new Merchant(actor) : new LootWindow(actor, trade);
       open.set(key, app);
     }
     if (verifyAccess && !app.busy) {
+      app.requestEpoch = (app.requestEpoch ?? 0) + 1;
       app.source = source;
       app.status = "";
       app.applySnapshot(data);
@@ -314,7 +393,9 @@ export function registerLootWindow() {
     app.bringToFront();
     if (source && !verifyAccess && !app.busy) {
       app.source = source;
-      app.applySnapshot(trade ? { stock: [], inventory: [] } : []);
+      app.items = [];
+      app.inventory = [];
+      app.snapshotSource = null;
       await app.request(trade ? "shop" : "inspect");
     }
   };

@@ -1,6 +1,7 @@
-export const armorySchemaVersion = 1;
+import { isGridSize, validMask } from "./grid.mjs";
 
-export const isGridSize = value => Number.isInteger(value) && value >= 1 && value <= 16;
+export { isGridSize };
+export const armorySchemaVersion = 1;
 
 function record(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -39,10 +40,13 @@ export function validWeaponState(value) {
 }
 
 export function validInventory(value) {
-  return record(value) && isGridSize(value.w) && isGridSize(value.h)
+  return record(value) && isGridSize(value.w) && isGridSize(value.h) && validMask(value)
+    && (value.gridSprite == null || nonempty(value.gridSprite))
     && (value.placement == null || position(value.placement))
     && (value.backpack == null || (nonempty(value.backpack.id) && isGridSize(value.backpack.w)
-      && isGridSize(value.backpack.h) && value.placement == null))
+      && isGridSize(value.backpack.h) && validMask(value.backpack) && value.placement == null))
+    && (!Array.isArray(value.container?.sections) || value.container.sections.every(section => section?.mask == null
+      || isGridSize(section.w) && isGridSize(section.h) && validMask(section)))
     && (value.worn === undefined || (typeof value.worn === "boolean" && (Boolean(value.backpack || value.container) || !value.worn)));
 }
 

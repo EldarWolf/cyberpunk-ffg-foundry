@@ -22,8 +22,11 @@
         <div class="cp-grid" role="group" aria-label="Сетка хранилища" data-storage-grid="{{selected.id}}"
           data-storage-actor="{{actorUuid}}" style="--grid-w:{{selected.w}}; --grid-h:{{selected.h}};">
           {{#each tiles}}
-            <div class="cp-grid-item {{#if placement.rotated}}cp-rotated{{/if}}" data-storage-item="{{id}}" title="{{name}}" style="{{style}}">
-              <img src="{{img}}" alt="{{name}}" draggable="false">
+            <div class="cp-grid-item {{#if placement.rotated}}cp-rotated{{/if}} {{#if mask}}cp-masked-item{{/if}}" data-storage-item="{{id}}" title="{{name}}" style="{{style}}">
+              <div class="cp-tile-art">
+                {{#if gridSprite}}<img class="cp-grid-sprite" src="{{gridSprite}}" alt="{{name}}" draggable="false">
+                {{else}}<img src="{{img}}" alt="{{name}}" draggable="false">{{/if}}
+              </div>
             </div>
           {{/each}}
         </div>

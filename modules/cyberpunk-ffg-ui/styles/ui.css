@@ -1,0 +1,632 @@
+html.cp-ui {
+  --cp-ui-base: #0b0e13;
+  --cp-ui-surface: #131820;
+  --cp-ui-panel: #1b222d;
+  --cp-ui-line: #333e4d;
+  --cp-ui-text: #f2f5f8;
+  --cp-ui-muted: #a0adbf;
+  --cp-ui-action: #dcff42;
+  --cp-ui-focus: #62e1e9;
+  --cp-ui-danger: #ff8baa;
+  --cp-ui-outline: #4a888f;
+  --cp-ui-radius: 5px;
+  --cp-ui-font: system-ui, "Segoe UI", sans-serif;
+  --cp-ui-cut: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  --cp-ui-hex: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+
+/* Preserve the native window frame, dimensions, and scroll owners. */
+.cp-ui :is(.cp-ui-sheet, .cp-ui-fallback, .cp-ui-chat-log, .chat-popout, .starwarsffg.roll-builder-dialog,
+  .cp-roller-window, .cp-ffg-docked-panel, .cyberpunk-ffg-container, .cyberpunk-ffg-weapon-panel,
+  .cyberpunk-ffg-item-workshop, .cyberpunk-ffg-workbench, .cyberpunk-ffg-tap,
+  .cp-sprite-author-window, .cp-augment-window, .cyberpunk-ffg-merchant, .cyberpunk-ffg-loot) > .window-header {
+  background: var(--cp-ui-base);
+  color: var(--cp-ui-text);
+  border-color: var(--cp-ui-line);
+}
+
+.cp-ui :is(.cp-ui-sheet, .cp-ui-chat-log, .chat-sidebar, .chat-popout, #chat-notifications,
+  .starwarsffg.roll-builder-dialog,
+  .cp-roller-window, .cp-ffg-docked-panel, .cyberpunk-ffg-container, .cyberpunk-ffg-weapon-panel,
+  .cyberpunk-ffg-item-workshop, .cyberpunk-ffg-workbench, .cyberpunk-ffg-tap,
+  .cp-sprite-author-window, .cp-augment-window, .cyberpunk-ffg-merchant, .cyberpunk-ffg-loot),
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) :is(.chat-log, .chat-message),
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet > .window-content {
+  color-scheme: dark;
+  color: var(--cp-ui-text);
+  --color-text-primary: var(--cp-ui-text);
+  --color-text-emphatic: var(--cp-ui-text);
+  --color-text-secondary: var(--cp-ui-muted);
+  --color-text-subtle: var(--cp-ui-muted);
+  --color-dark-1: var(--cp-ui-text);
+  --color-dark-2: var(--cp-ui-text);
+  --color-dark-3: var(--cp-ui-muted);
+  --color-light-1: var(--cp-ui-text);
+  --color-light-3: var(--cp-ui-muted);
+  --color-shadow-primary: transparent;
+  --color-shadow-highlight: transparent;
+  --color-border-light-2: var(--cp-ui-line);
+  --color-border-dark-5: var(--cp-ui-line);
+  --input-background-color: var(--cp-ui-base);
+  --input-border-color: var(--cp-ui-line);
+  --input-text-color: var(--cp-ui-text);
+  --input-focus-outline-color: var(--cp-ui-focus);
+  --button-text-color: var(--cp-ui-text);
+  --button-hover-text-color: var(--cp-ui-text);
+  --button-background-color: var(--cp-ui-panel);
+  --button-hover-background-color: var(--cp-ui-line);
+  --button-border-color: var(--cp-ui-line);
+  --button-hover-border-color: var(--cp-ui-line);
+}
+
+.cp-ui :is(.cp-ui-sheet, .cp-ui-chat-log, .chat-popout, .cp-ffg-docked-panel, .starwarsffg.roll-builder-dialog,
+  .cyberpunk-ffg-container, .cyberpunk-ffg-weapon-panel, .cyberpunk-ffg-item-workshop,
+  .cyberpunk-ffg-workbench, .cyberpunk-ffg-tap, .cp-sprite-author-window,
+  .cp-augment-window, .cyberpunk-ffg-merchant, .cyberpunk-ffg-loot) > .window-content {
+  background: var(--cp-ui-surface);
+  color: var(--cp-ui-text);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet > .window-content {
+  background: var(--cp-ui-surface);
+  color: var(--cp-ui-text);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet > .window-content::after { background: none; }
+
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(.sheet-header, .sheet-tabs, .sheet-body),
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) .chat-message {
+  font-family: var(--cp-ui-font);
+}
+
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form > .sheet-header {
+  margin: 0 0 5px;
+  padding: 5px 8px;
+  background: var(--cp-ui-panel);
+  border: 1px solid var(--cp-ui-outline);
+  box-shadow: inset 0 0 0 2px var(--cp-ui-surface);
+  clip-path: var(--cp-ui-cut);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header :is(.header-fields, .header-name, .item-name) { min-width: 0; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header img.profile-img {
+  max-width: 68px;
+  max-height: 68px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor form:not(.vehicle) .sheet-header img.profile-img {
+  width: 84px;
+  height: 84px;
+  max-width: 100%;
+  max-height: 84px;
+  object-fit: contain;
+  object-position: center;
+  background: var(--cp-ui-base);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .character .sheet-header .profile-block {
+  flex: 0 0 84px;
+  width: 84px;
+  max-width: 84px;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header :is(h1, h2) { border: 0; margin: 0; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header input[name="name"] {
+  min-width: 0;
+  min-height: 30px;
+  height: auto;
+  font: 720 1.24rem/1.35 var(--cp-ui-font);
+  color: var(--cp-ui-text);
+  background: transparent;
+  border: 0;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .character-details-table {
+  margin: 0;
+  font-size: .73rem;
+  color: var(--cp-ui-muted);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .character-details-table td { padding-block: 0; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .drag-note { color: var(--cp-ui-muted); }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .header-fields :is(.header-name, .minion-name, .header-description) {
+  height: auto;
+  min-height: 0;
+  background: transparent;
+  clip-path: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .header-fields h2 input[name="name"] {
+  color: var(--cp-ui-text);
+  font: 720 1.24rem/1.35 var(--cp-ui-font);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form > .sheet-tabs {
+  position: static;
+  inset: auto;
+  flex: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 2px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: 2px;
+  margin: 0 0 2px;
+  background: var(--cp-ui-base);
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form > .sheet-tabs > .item {
+  flex: 0 1 auto;
+  width: auto;
+  height: auto;
+  min-width: 29px;
+  max-width: 100%;
+  padding: 4px 6px;
+  margin: 0;
+  text-transform: none;
+  line-height: 1.3;
+  font-size: .72rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--cp-ui-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  text-shadow: none;
+  clip-path: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-tabs > [data-tab="cp-weapon-sheet"] span { display: inline; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form > .sheet-tabs > .item:hover {
+  color: var(--cp-ui-text);
+  background: var(--cp-ui-panel);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form > .sheet-tabs > .item.active {
+  color: var(--cp-ui-action);
+  background: var(--cp-ui-panel);
+  box-shadow: inset 0 -2px var(--cp-ui-action), inset 0 0 0 1px var(--cp-ui-outline);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form > .sheet-tabs > .item[title]:has(> i:only-child)::after {
+  content: attr(title);
+  margin-inline-start: .4em;
+}
+/* The existing actor tab strip and the Armory group share the old dock clearance.
+   The controls stay in their own groups and scroll together at short heights. */
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor form > .sheet-tabs {
+  position: absolute;
+  inset: auto;
+  inset-inline-start: calc(100% + 1px);
+  inset-block-start: 30px;
+  width: 43px;
+  max-height: 75%;
+  min-height: 0;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cp-ui-muted) var(--cp-ui-base);
+  overscroll-behavior: contain;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor.minimized form > .sheet-tabs { display: none; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor form > .sheet-tabs > .item {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 30px;
+  padding: 6px 2px;
+  text-align: center;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor.v2 .sheet-tabs > .item {
+  font-size: .92rem;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor .sheet-tabs > .item[title]:has(> i:only-child)::after {
+  content: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor.v2 .sheet-tabs > [data-tab="cp-weapon-sheet"] span { display: none; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor .cp-armory-rail-group {
+  margin-block-start: 2px;
+  padding-block-start: 3px;
+  gap: 2px;
+  border-color: var(--cp-ui-outline);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor .cp-armory-rail-group > button {
+  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  flex: none;
+  margin: 0;
+  color: var(--cp-ui-muted);
+  background: var(--cp-ui-panel);
+  clip-path: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.actor .cp-armory-rail-group > button[aria-expanded="true"] {
+  color: var(--cp-ui-action);
+  box-shadow: inset 0 0 0 1px var(--cp-ui-outline);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.item > .window-content > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.item form > .sheet-header { flex: 0 0 auto; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.item form > .sheet-tabs {
+  align-self: stretch;
+  min-width: 0;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.item form > .sheet-tabs > .item {
+  flex: 0 0 auto;
+  overflow-wrap: break-word;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form > .sheet-body {
+  min-height: 0;
+  margin: 4px 0 0;
+  background: var(--cp-ui-surface);
+  scrollbar-color: var(--cp-ui-muted) var(--cp-ui-surface);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.item form > .sheet-body {
+  flex: 1 1 0;
+  height: auto;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.item .sheet-body > .sources .editor:not(:has(prose-mirror, [contenteditable="true"])) {
+  height: auto;
+  min-height: 2rem;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet.item .sheet-body > .sources .editor:not(:has(prose-mirror, [contenteditable="true"])) .editor-content {
+  height: auto;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet form.locked :is(.source-control, .tag-control)[data-action] {
+  display: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-body :is(.tab, .skillsTablesGrid, .tableWithHeader) {
+  scrollbar-color: var(--cp-ui-muted) var(--cp-ui-surface);
+}
+
+/* FFG typography, statistic blocks and repeatable sections. */
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(.attribute .block-background, .characteristic-item .characteristic,
+  .resource .block-header, .characteristic-item .characteristic-label, .attribute .block-title) {
+  background: var(--cp-ui-panel);
+  color: var(--cp-ui-text);
+  border-color: var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  clip-path: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(.characteristic-item .characteristic-label, .attribute .block-title) {
+  font: 630 .71rem/1.22 var(--cp-ui-font);
+  color: var(--cp-ui-muted);
+  text-transform: none;
+  overflow-wrap: anywhere;
+  padding-inline: 3px;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic {
+  isolation: isolate;
+  width: 52px;
+  max-width: 100%;
+  height: 40px;
+  background: var(--cp-ui-outline);
+  border: 0;
+  clip-path: var(--cp-ui-hex);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item {
+  color: var(--cp-ui-text);
+  background: transparent;
+  margin-inline: 1px;
+  min-width: 0;
+  height: auto;
+  clip-path: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic::before,
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  clip-path: var(--cp-ui-hex);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic::before {
+  inset: 1px;
+  z-index: -2;
+  background: var(--cp-ui-base);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic::after {
+  inset: 3px;
+  z-index: -1;
+  background: var(--cp-ui-panel);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic .characteristic-value input {
+  height: 40px;
+  font-size: 1.25rem;
+  font-weight: 720;
+  background: transparent;
+  border: 0;
+  margin: 0;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic:focus-within { background: var(--cp-ui-focus); }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .characteristic-item .characteristic-label {
+  border-block-end: 1px solid var(--cp-ui-line);
+  padding: 3px 4px;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .attribute .block-background {
+  clip-path: var(--cp-ui-cut);
+  background: var(--cp-ui-base);
+  box-shadow: inset 0 0 0 1px var(--cp-ui-outline), inset 0 0 0 3px var(--cp-ui-surface);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .attribute .block-title {
+  width: fit-content;
+  margin: 0 auto 2px;
+  padding: 0 5px;
+  background: var(--cp-ui-base);
+  color: var(--cp-ui-muted);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .attribute .block-attribute :is(input, select) {
+  font-weight: 660;
+  border-color: transparent;
+  box-shadow: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .attribute :is(.block-label, .split-label, .block-header) {
+  color: var(--cp-ui-muted);
+  background: var(--cp-ui-panel);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .split > .attribute {
+  background: var(--cp-ui-base);
+  box-shadow: inset 0 0 0 1px var(--cp-ui-outline), inset 0 0 0 3px var(--cp-ui-surface);
+  clip-path: var(--cp-ui-cut);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .split .attribute .block-background {
+  background: transparent;
+  box-shadow: none;
+  clip-path: none;
+  padding: 5px 5px 0;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .split .attribute :is(.block-attribute, .block-background-shadow) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .split .attribute .block-background-shadow {
+  position: static;
+  height: auto;
+  padding: 2px 5px 5px;
+  background: transparent;
+  clip-path: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .sheet-header .split .attribute :is(.shadow-left, .shadow-right, .shadow-text) {
+  position: static;
+  float: none;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  transform: none;
+  background: transparent;
+  color: var(--cp-ui-muted);
+  text-transform: none;
+  text-align: center;
+  font: 520 .67rem/1.26 var(--cp-ui-font);
+  overflow-wrap: anywhere;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .vehicle .sheet-header :is(.vehicle-img, .defense-group) {
+  background: var(--cp-ui-base);
+  box-shadow: inset 0 0 0 1px var(--cp-ui-line);
+  clip-path: var(--cp-ui-cut);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .vehicle .defense-group .defense-decoration {
+  background: conic-gradient(var(--cp-ui-panel) 0% 25%, var(--cp-ui-line) 25% 50%, var(--cp-ui-panel) 50% 75%, var(--cp-ui-line) 75% 100%);
+  border: 1px solid var(--cp-ui-outline);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .vehicle .defense-block :is(.defense-block-title, .defense-value-label) {
+  color: var(--cp-ui-muted);
+  background: var(--cp-ui-base);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .vehicle .defense-block .defense-value {
+  background: var(--cp-ui-base);
+  border: 1px solid var(--cp-ui-outline);
+  border-radius: var(--cp-ui-radius);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(.characteristic-value, .block-value, .split-value, input[data-dtype="Number"]) {
+  font-variant-numeric: tabular-nums;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(.block-value, .block-attribute, .characteristic-value, .adjustedvalues-left) {
+  color: var(--cp-ui-text);
+  text-shadow: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(.adjustedvalues-left.positive, .item-pill.adjusted) { color: var(--cp-ui-focus); }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(.restricted, .kill-minion, .kill-group, .item-delete, .effect-delete) { color: var(--cp-ui-danger); }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(h1, h2, h3, h4, .editor, .editor-content, .prosemirror, .block-attribute, .skillsGrid) {
+  border-color: var(--cp-ui-line);
+  color: var(--cp-ui-text);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(table, thead, tbody, tr, th, td, .skillsHeader div, .item-list .item-header,
+  .items-list .item-header, .item-pill, .talent-name) {
+  border-color: var(--cp-ui-line);
+  color: var(--cp-ui-text);
+  text-shadow: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(table, tbody, td) { background: transparent; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(thead, th, .skillsHeader div, .item-list .item-header, .items-list .item-header,
+  .item-pill, .species-pill, .career-pill, .specialization-pill, .forcepower-pill, .signatureability-pill) {
+  background: var(--cp-ui-panel);
+  color: var(--cp-ui-text);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(tbody tr:nth-child(even), .skill:nth-child(even), .items-list .item:nth-child(even)) {
+  background: var(--cp-ui-panel);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid:not(.crew):has(> .skillColumnGrid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 287px), 1fr));
+  align-content: start;
+  gap: 7px;
+  padding: 0;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skillTypeGrid.skillColumnGrid {
+  min-width: 0;
+  width: auto;
+  border: 1px solid var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+  background: var(--cp-ui-base);
+  margin: 0;
+  clip-path: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skillTable :is(.skill, .skillsHeader) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem 2.45rem minmax(52px, 26%);
+  align-items: center;
+  border-block-end: 1px solid var(--cp-ui-line);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skillTable :is(.skill, .skillsHeader) > div {
+  min-width: 0;
+  width: auto;
+  overflow-wrap: anywhere;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skillTable .skillsHeader {
+  background: var(--cp-ui-panel);
+  border-block-start: 1px solid var(--cp-ui-outline);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skillTable .skillsHeader > div {
+  padding: 4px 2px;
+  border: 0;
+  color: var(--cp-ui-muted);
+  font: 650 .71rem/1.2 var(--cp-ui-font);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skillTable .skill > div:first-child {
+  padding: 4px 3px 4px 6px;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid :is(.careerskill-toggle, .careerskill-rank, .dice-pool) {
+  margin: 1px auto;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skillTable .careerskill-toggle {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--cp-ui-focus);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .careerskill-rank { width: 2rem; }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .skill-characteristic { color: var(--cp-ui-muted); }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .dice-pool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 23px;
+}
+/* The system chooses a separate image for each die in its evaluated preview. */
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .dice-pool img {
+  filter: none;
+  opacity: 1;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet .skillsGrid .dice-pool img[src$="/black.png"] {
+  filter: drop-shadow(0 0 .65px var(--cp-ui-muted)) drop-shadow(0 0 .65px var(--cp-ui-muted));
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(a[href], .content-link, .inline-roll),
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) :is(a[href], .content-link, .inline-roll) {
+  color: var(--cp-ui-focus);
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+  color: var(--cp-ui-text);
+  background: var(--cp-ui-base);
+  border-color: var(--cp-ui-line);
+  border-radius: 4px;
+  box-shadow: none;
+}
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(input, select, textarea)::placeholder { color: var(--cp-ui-muted); }
+html.cp-ui .cp-ui-sheet.starwarsffg.sheet :is(input, select, textarea):disabled { opacity: 1; color: var(--cp-ui-muted); }
+.cp-ui :is(.cp-ui-sheet, .cp-ui-fallback > .window-header, .chat-sidebar, .cp-ui-chat-log,
+  .chat-popout, .cp-roller-window, .starwarsffg.roll-builder-dialog, .cp-ffg-docked-panel-body, .cp-inventory-board,
+  .cyberpunk-ffg-item-workshop, .cp-sprite-author-window, .cp-augment-window, .cyberpunk-ffg-tap)
+  :is(a, button, input, select, textarea, summary, [tabindex], [contenteditable]):focus-visible {
+  outline: 2px solid var(--cp-ui-focus);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+/* Armory keeps its own layout, interaction indicators and art. */
+.cp-ui :is(.cp-ffg-docked-panel-body, .cp-inventory-board, .cp-armory-rail-group,
+  .cp-augment-window, .cyberpunk-ffg-tap, .cp-sprite-author-window, .cyberpunk-ffg-item-workshop,
+  .cyberpunk-ffg-workbench, .cyberpunk-ffg-container, .cyberpunk-ffg-weapon-panel) {
+  --cp-panel: var(--cp-ui-panel);
+  --cp-line: var(--cp-ui-line);
+  --cp-muted: var(--cp-ui-muted);
+  --cp-text: var(--cp-ui-text);
+}
+.cp-ui :is(.cp-ffg-docked-panel-body, .cp-inventory-board, .cp-augment-body,
+  .cp-augment-detail, .cp-sheet-weapon, .cp-inventory-popover, .cp-author-subsection, .cp-author-notice) {
+  background-color: var(--cp-ui-surface);
+  color: var(--cp-ui-text);
+  border-color: var(--cp-ui-line);
+}
+.cp-ui :is(.cp-augment-muted, .cp-inventory-menu-hint, .cp-attack-source) { color: var(--cp-ui-muted); }
+.cp-ui .cyberpunk-ffg-tap {
+  --cp-tap-bg: var(--cp-ui-base);
+  --cp-tap-panel: var(--cp-ui-panel);
+  --cp-tap-edge: var(--cp-ui-line);
+  --cp-tap-text: var(--cp-ui-text);
+  --cp-tap-muted: var(--cp-ui-muted);
+  --cp-tap-accent: var(--cp-ui-action);
+  --cp-tap-denied: var(--cp-ui-danger);
+}
+.cp-ui .cyberpunk-ffg-tap .cp-tap-title { color: var(--cp-ui-text); }
+.cp-ui .starwarsffg.roll-builder-dialog .dice-pool-dialog :is(h2, h3, label, .pool-roll-options) {
+  color: var(--cp-ui-text);
+  border-color: var(--cp-ui-line);
+}
+
+/* Native chat markup is styled as rendered, including the redacted blind state. */
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) :is(.chat-message, .chat-form, .chat-input) {
+  background: var(--cp-ui-surface);
+  border-color: var(--cp-ui-line);
+  color: var(--cp-ui-text);
+  border-radius: var(--cp-ui-radius);
+}
+html.cp-ui #chat-notifications :is(.chat-input, .editor-content) {
+  background: var(--cp-ui-surface);
+  color: var(--cp-ui-text);
+  border-color: var(--cp-ui-line);
+  border-radius: var(--cp-ui-radius);
+}
+html.cp-ui #chat-notifications :is(.chat-input, [contenteditable], button):focus-visible {
+  outline: 2px solid var(--cp-ui-focus);
+  outline-offset: -2px;
+}
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) .chat-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) .chat-message.whisper {
+  border-inline-start: 2px solid var(--cp-ui-focus);
+}
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) .chat-message.blind {
+  border-inline-start: 2px solid var(--cp-ui-danger);
+}
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) .chat-message :is(.message-header, .flavor-text, .message-metadata) {
+  color: var(--cp-ui-muted);
+}
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) .chat-message :is(.message-content, .message-sender, h3, h4) {
+  color: var(--cp-ui-text);
+  border-color: var(--cp-ui-line);
+}
+.cp-ui :is(.chat-sidebar, .cp-ui-chat-log, .chat-popout) .chat-message :is(.dice-formula, .dice-total, .card-header, .card-buttons button, .content-link, .inline-roll) {
+  background: var(--cp-ui-panel);
+  border-color: var(--cp-ui-line);
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.cp-ui :is(.cp-roller-window, .cp-roll-card) {
+  --cp-roll-base: var(--cp-ui-base);
+  --cp-roll-panel: var(--cp-ui-panel);
+  --cp-roll-line: var(--cp-ui-line);
+  --cp-roll-text: var(--cp-ui-text);
+  --cp-roll-muted: var(--cp-ui-muted);
+  --cp-roll-accent: var(--cp-ui-action);
+}
+.cp-ui .cp-roller-section h2 { color: var(--cp-ui-text); }
+.cp-ui .cp-roll-card {
+  background: linear-gradient(135deg, var(--cp-ui-outline) 0 5px, transparent 5.5px) no-repeat, var(--cp-ui-base);
+  border-radius: var(--cp-ui-radius);
+}
+.cp-ui .cp-roller-window .dialog-content {
+  border-block-start: 1px solid var(--cp-ui-outline);
+  box-shadow: inset 0 3px var(--cp-ui-surface);
+}
+.cp-ui .cp-roll-card .cp-roll-symbol:is([data-symbol="threat"], [data-symbol="failure"], [data-symbol="despair"]) strong {
+  color: var(--cp-ui-danger);
+}

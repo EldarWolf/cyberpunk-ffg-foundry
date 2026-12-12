@@ -2,7 +2,7 @@ import { containerData } from "./containers.mjs";
 import { equipmentPlanKey, equipmentReturns, planIntakeEquip } from "./equipment.mjs";
 import { footprint } from "./grid.mjs";
 import { confirmDrop, gridDrop, returnMessage, showDrop } from "./inventory-move.mjs";
-import { firstFit, physical, physicalItem, placementFor, preflightInventoryBatch, snapshot, writeInventory } from "./inventory.mjs";
+import { basePhysical, firstFit, physicalItem, placementFor, preflightInventoryBatch, snapshot, writeInventory } from "./inventory.mjs";
 import { moduleId } from "./profiles.mjs";
 import { validInventory, validWeaponState } from "./schema.mjs";
 
@@ -15,15 +15,57 @@ function sourceAllowed(item, user) {
   return user === game.user ? Boolean(pack?.visible) : Boolean(pack?.testUserPermission(user, "OBSERVER"));
 }
 
-function clean(item, actor, state, destination, id) {
-  const data = item.toObject();
-  const flags = data.flags?.[moduleId] ?? {};
-  const old = physical(item);
-  const container = containerData(old);
+function catalogueInventory(item, id) {
+  const old = basePhysical(item);
   const inventory = { ...old, placement: null, worn: false, equippedSlot: null };
   if (inventory.backpack) inventory.backpack = { ...inventory.backpack, id };
   if (inventory.container) inventory.container = { ...inventory.container, id, open: false };
-  const draft = { id: undefined, type: item.type, getFlag: (_scope, key) => key === "inventory" ? inventory : flags[key] };
+  return inventory;
+}
+
+export function catalogueFlags(flags, inventory) {
+  const picked = structuredClone(Object.fromEntries(
+    ["ammo", "attachment", "consumable", "spriteLayout", "tap"].filter(key => flags[key]).map(key => [key, flags[key]]),
+  ));
+  if (flags.weapon?.profiles) {
+    const profiles = flags.weapon.profiles.filter(profile => !profile.providedBy).map(({ loaded, ammoState, ...profile }) => profile);
+    const { workbench, armourQualities } = flags.weapon;
+    picked.weapon = structuredClone({ profiles, armourQualities,
+      activeId: profiles.find(profile => profile.id === flags.weapon.activeId)?.id ?? profiles[0]?.id ?? null,
+      ...(workbench ? { workbench: { ...workbench, installed: [] } } : {}) });
+  }
+  if (flags.augment?.slot && !containerData(inventory)) picked.augment = { slot: flags.augment.slot, installed: false };
+  return { ...picked, inventory };
+}
+
+export function prepareNativeCatalogueCopy(item, data) {
+  const flags = data.flags?.[moduleId];
+  if (!flags || item.pack || item.actor || !data._stats?.compendiumSource) return;
+  const copied = catalogueFlags(flags, catalogueInventory(item, item.id ?? foundry.utils.randomID()));
+  const flagChanges = Object.fromEntries(["imported", "lastUse", "tapMount"].filter(key => key in flags).map(key => [`-=${key}`, null]));
+  if (copied.weapon) {
+    copied.weapon["-=lastAttackId"] = null;
+    copied.weapon["-=combatSource"] = null;
+  }
+  const system = { ...data.system };
+  if (system.equippable) system.equippable = { ...system.equippable, equipped: false };
+  if (Array.isArray(system.itemmodifier)) {
+    system.itemmodifier = system.itemmodifier.filter(entry => !entry.flags?.[moduleId]?.qualityMirror);
+  }
+  item.updateSource({
+    [`flags.${moduleId}`]: { ...flagChanges, ...copied },
+    system,
+    effects: (data.effects ?? []).filter(effect => !effect.flags?.[moduleId]?.protectionProjection),
+  });
+}
+
+function clean(item, actor, state, destination, id) {
+  const data = item.toObject();
+  const flags = data.flags?.[moduleId] ?? {};
+  const inventory = catalogueInventory(item, id);
+  // Catalogue copies discard installed parts, so fit the base geometry.
+  const draft = { id: undefined, type: item.type, getFlag: (_scope, key) => key === "inventory" ? inventory
+    : key === "weapon" ? undefined : flags[key] };
   const target = destination ?? (inventory.backpack ? { kind: "loose" } : firstFit(draft, state, { personal: true, accessible: true }));
   if (!target) throw new Error("Для предмета нет места в инвентаре.");
   const placed = target.kind === "slot" ? inventory : placementFor(draft, state, target);
@@ -31,15 +73,7 @@ function clean(item, actor, state, destination, id) {
     const { surface, x, y, rotated } = placed.placement;
     state.bySurface.get(surface).occupants.push({ id, x, y, ...footprint(placed, rotated) });
   }
-  const picked = Object.fromEntries(["ammo", "attachment", "consumable"].filter(key => flags[key]).map(key => [key, flags[key]]));
-  if (flags.weapon?.profiles) {
-    const profiles = flags.weapon.profiles.filter(profile => !profile.providedBy).map(({ loaded, ammoState, ...profile }) => profile);
-    const { workbench, armourQualities } = flags.weapon;
-    picked.weapon = { profiles, armourQualities,
-      activeId: profiles.find(profile => profile.id === flags.weapon.activeId)?.id ?? profiles[0]?.id ?? null,
-      ...(workbench ? { workbench: { ...workbench, installed: [] } } : {}) };
-  }
-  if (flags.augment?.slot && !container) picked.augment = { slot: flags.augment.slot, installed: false };
+  const picked = catalogueFlags(flags, placed);
   if (data.system?.equippable) data.system.equippable.equipped = false;
   if (Array.isArray(data.system?.itemmodifier)) {
     data.system.itemmodifier = data.system.itemmodifier.filter(entry => !entry.flags?.[moduleId]?.qualityMirror);
@@ -47,7 +81,7 @@ function clean(item, actor, state, destination, id) {
   return {
     name: data.name, type: data.type, img: data.img, system: data.system,
     effects: (data.effects ?? []).filter(effect => !effect.flags?.[moduleId]?.protectionProjection),
-    flags: { ...data.flags, [moduleId]: { ...picked, inventory: placed, imported: { source: item.uuid, id, actor: actor.uuid } } },
+    flags: { ...data.flags, [moduleId]: { ...picked, imported: { source: item.uuid, id, actor: actor.uuid } } },
   };
 }
 
@@ -185,6 +219,7 @@ export function importLibrary(payload) {
 }
 
 export function registerItemIntake(actorFor) {
+  Hooks.on("preCreateItem", prepareNativeCatalogueCopy);
   let native;
   let clear = () => {};
   function payload(event) {
@@ -215,18 +250,20 @@ export function registerItemIntake(actorFor) {
   }
   document.addEventListener("dragstart", event => {
     native = undefined;
-    // Foundry fills the payload on the draggable element and stops bubbling.
-    event.target.addEventListener("dragstart", start, { once: true });
+    // Foundry writes the payload on the draggable row, even when the gesture starts on its image or label.
+    const draggable = event.target.closest("[draggable='true']") ?? event.target;
+    draggable.addEventListener("dragstart", start, { once: true });
   }, true);
   document.addEventListener("dragstart", start);
-  document.addEventListener("dragover", event => {
+  function showNativeTarget(event) {
     clear();
     const host = target(event);
-    if (!host || !event.dataTransfer?.types.includes("text/plain")) return;
+    if (!host || !native || !event.dataTransfer?.types.includes("text/plain")) return;
     event.preventDefault();
-    if (!native?.item) return;
+    event.dataTransfer.dropEffect = "copy";
+    if (!native.item) return;
     const { zone, actor } = host;
-    const size = physical(native.item);
+    const size = basePhysical(native.item);
     let spot;
     let plan;
     let error;
@@ -238,7 +275,9 @@ export function registerItemIntake(actorFor) {
     }
     event.dataTransfer.dropEffect = error ? "none" : "copy";
     clear = showDrop(zone, spot, size, error, returnMessage(plan?.returns ?? []));
-  });
+  }
+  document.addEventListener("dragenter", showNativeTarget);
+  document.addEventListener("dragover", showNativeTarget);
   document.addEventListener("dragend", () => { clear(); native = undefined; });
   document.addEventListener("dragleave", event => {
     if (!event.relatedTarget?.closest?.("[data-inventory-drop]")) clear();
@@ -256,7 +295,7 @@ export function registerItemIntake(actorFor) {
       const { zone, actor } = host;
       const item = await foundry.utils.fromUuid(uuid);
       if (!item) throw new Error("Источник предмета недоступен.");
-      const spot = destination(zone, actor, event, physical(item));
+      const spot = destination(zone, actor, event, basePhysical(item));
       const options = { destination: spot, id: session?.uuid === uuid ? session.id : foundry.utils.randomID() };
       const plan = planIntake(item, actor, options);
       if (plan) await confirmDrop(plan, () => importItem(item, actor, { ...options, expected: plan.expected }));

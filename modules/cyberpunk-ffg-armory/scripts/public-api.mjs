@@ -114,7 +114,7 @@ export function createArmouryApi({ version, core, runtime }) {
       unload: unloadWeapon,
     }),
     attachments: Object.freeze({
-      sprite: item => owned(item) && weaponState(item) ? weaponSprite(weaponVisual(item)) : null,
+      sprite: item => owned(item) && weaponState(item) ? weaponSprite(weaponVisual(item), undefined, item) : null,
       openWorkbench: item => owned(item) && weaponState(item) ? runtime().openWorkbench?.(item) : null,
     }),
     augmetics: Object.freeze({

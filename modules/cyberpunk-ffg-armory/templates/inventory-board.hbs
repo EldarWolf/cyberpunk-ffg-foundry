@@ -1,0 +1,84 @@
+{{#*inline "cpInventorySlot"}}
+  <div class="cp-slot cp-slot-icon{{#if joined}} cp-slot-joined{{/if}}" data-slot-display="{{id}}"
+    role="group" aria-label="{{label}}"{{#unless item}} title="{{label}}"{{/unless}}
+    {{#if acceptDrops}}{{#unless noDrop}}data-inventory-drop="slot" data-slot="{{id}}"{{/unless}}{{/if}}>
+    {{#if item}}
+      <div class="cp-slot-contents" data-cp-item-card="{{item.id}}" data-cp-location="{{label}}" {{#if editable}}data-inventory-item="{{item.id}}" data-item-name="{{item.name}}"{{/if}}>
+        <button type="button" class="cp-item-inspect cp-slot-name" data-cp-inspect="{{item.id}}" aria-haspopup="dialog" aria-expanded="false" aria-label="Осмотреть {{item.name}}" aria-description="{{label}}">
+          <span class="cp-slot-item{{#if item.fitSprite}} cp-slot-art{{/if}}">
+            {{#if item.sprite}}
+              <span class="cp-sprite-fit" {{#if item.fitSprite}}data-cp-fit-sprite{{/if}}>
+                {{> cpArmorySprite item}}
+              </span>
+            {{else}}<img src="{{item.img}}" alt="" draggable="false">{{/if}}
+          </span>
+        </button>
+        {{#if editable}}{{#unless joined}}<button type="button" class="cp-item-more" data-cp-item-menu="{{item.id}}" aria-label="Действия {{item.name}}" aria-haspopup="menu" aria-expanded="false">…</button>{{/unless}}{{/if}}
+      </div>
+    {{else}}
+      <span class="cp-slot-glyph" aria-hidden="true">
+        <img src="{{glyphArt}}" alt="" draggable="false">
+      </span>
+      <small class="cp-slot-empty cp-slot-empty-label">Пусто</small>
+    {{/if}}
+  </div>
+{{/inline}}
+  <div class="cp-inventory-board">
+  <div class="cp-inventory-layout">
+  <section class="cp-equipment cp-body-equipment" aria-label="Экипировка">
+    <h2 class="cp-inventory-heading cp-inventory-tab cp-panel-heading" tabindex="-1" data-cp-panel-heading>Экипировка</h2>
+    <div class="cp-equipment-slots cp-body-loadout" aria-label="Одежда и броня">
+      <img class="cp-body-silhouette" src="{{silhouette}}" alt="" draggable="false">
+      {{#each bodySlots}}{{> cpInventorySlot this editable=../editable acceptDrops=../acceptDrops}}{{/each}}
+    </div>
+    <section class="cp-equipment-pockets" aria-label="Карманы">
+      {{> cpArmorySurfaces groups=pocketGroups}}
+    </section>
+    <section class="cp-in-hands" aria-label="В руках">
+      <div class="cp-hud-header">
+        <h4>В руках</h4>
+        {{#if editable}}
+        <div class="cp-hand-actions">
+          {{#if readySource}}<button type="button" class="cp-hud-attack" data-action="attackReady" aria-label="Атака · {{readySource}}">Атака</button>{{/if}}
+          {{#unless hasMeleeSource}}<button type="button" class="cp-hud-brawl" data-action="attackReady" data-channel="melee">Без оружия</button>{{/unless}}
+        </div>
+        {{/if}}
+      </div>
+      {{#each hands}}
+        <div class="cp-hand" data-hand="{{channel}}">
+          <span>{{label}}</span>
+          {{#if name}}<strong>{{name}}</strong>
+            {{#if profile}}<small class="cp-hand-profile">{{profile}}{{#if ammo}} <span class="cp-hand-ammo" aria-label="Боеприпасы {{ammo}}">{{ammo}}</span>{{/if}}</small>{{/if}}
+          {{else}}<small>Свободна</small>{{/if}}
+        </div>
+      {{/each}}
+      {{#if showAttackSource}}<span class="cp-attack-source" title="{{readySource}}">{{readySource}}</span>{{/if}}
+    </section>
+  </section>
+  <section class="cp-inventory-storage" aria-label="Сетки и контейнеры">
+  <h2 class="cp-inventory-heading cp-inventory-tab">Хранение</h2>
+  {{> cpArmorySurfaces}}
+  <section class="cp-loose" {{#if editable}}data-inventory-drop="loose"{{/if}}>
+    <h2 class="cp-inventory-heading">Вне сетки</h2>
+    {{#each loose as |item|}}
+      <div class="cp-loose-item" data-cp-item-card="{{item.id}}" data-cp-location="Вне сетки" {{#if ../editable}}data-inventory-item="{{item.id}}" data-item-name="{{item.name}}"{{/if}}>
+        <button type="button" class="cp-item-inspect cp-loose-name" data-cp-inspect="{{item.id}}" aria-haspopup="dialog" aria-expanded="false" aria-label="Осмотреть {{item.name}}">
+          {{#if item.sprite}}{{> cpArmorySprite item}}{{else}}<img src="{{item.img}}" alt="" draggable="false">{{/if}}
+          <span class="cp-item-name">{{item.name}}</span>{{#if item.badge}}<small class="cp-item-badge">{{item.badge}}</small>{{/if}}
+        </button>
+        {{#if ../editable}}<button type="button" class="cp-item-more" data-cp-item-menu="{{item.id}}" aria-label="Действия {{item.name}}" aria-haspopup="menu" aria-expanded="false">…</button>{{/if}}
+      </div>
+    {{/each}}
+  </section>
+  </section>
+  <section class="cp-equipment cp-combat-equipment" aria-label="Оружие">
+    <div class="cp-primary">
+      <span>Primary · {{primary.used}}/{{primary.capacity}}</span>
+      {{#if editable}}{{#if canConfigurePrimary}}<button type="button" data-action="configurePrimary">Ёмкость Primary</button>{{/if}}{{/if}}
+    </div>
+    <div class="cp-equipment-slots" aria-label="Оружие">
+      {{#each weaponSlots}}{{> cpInventorySlot this editable=../editable acceptDrops=../acceptDrops}}{{/each}}
+    </div>
+  </section>
+  </div>
+  </div>

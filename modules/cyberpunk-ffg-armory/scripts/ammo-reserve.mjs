@@ -1,4 +1,4 @@
-import { mergeQualities } from "./qualities.mjs";
+import { mergeQualities, qualityList } from "./qualities.mjs";
 
 export const backpackSeconds = 300;
 
@@ -18,6 +18,25 @@ export function backpackDespair(weapon, profile, message) {
   return Boolean(profile.loaded?.backpack && result?.itemUuid === weapon.uuid
     && result.profileId === profile.id && result.backpackLoadId === profile.loaded.backpack.id
     && Number(result.despair) > 0);
+}
+
+export function limitedAttacks(profile, magazine) {
+  const rating = qualityList(profile.qualities).find(quality => quality.id === "limited-ammo")?.rating;
+  if (!rating || !magazine || magazine.tracking === "narrative" || profile.loaded?.backpack) return null;
+  return Math.max(0, rating - (profile.loaded?.limitedSpent ?? 0));
+}
+
+export function canSpendOutOfAmmo(result) {
+  if (!result?.loadId || result.backpackLoadId || !(result.remaining > 0)
+    || /(?:melee|brawl|lightsaber)/i.test(result.skill)) return false;
+  const ids = new Set(qualityList(result.qualities).map(quality => quality.id));
+  // Contradictory magazine qualities have no confirmed Threat rule.
+  return result.despair > 0 || (!ids.has("big-mag") && result.threat >= (ids.has("small-mag") ? 2 : 3));
+}
+
+export function matchesOutOfAmmo(weapon, profile, result) {
+  return canSpendOutOfAmmo(result) && result.itemUuid === weapon.uuid && result.profileId === profile?.id
+    && profile.loaded?.rounds > 0 && !profile.loaded.backpack && result.loadId === profile.loaded.loadId;
 }
 
 export function loadedSources(loaded) {

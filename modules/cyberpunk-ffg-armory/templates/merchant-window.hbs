@@ -1,0 +1,92 @@
+{{#*inline "cpTradeTile"}}
+  <div class="cp-grid-item {{#if rotated}}cp-rotated{{/if}} {{#if masked}}cp-masked-item{{/if}}"
+    data-cp-item-card="{{id}}" data-trade-item="{{id}}" data-trade-side="{{side}}"
+    {{#if inCart}}data-trade-cart="true"{{else}}{{#unless contentsCount}}data-trade-drag{{/unless}}{{/if}} style="{{style}}">
+    <button type="button" class="cp-tile-art" data-tooltip-text="{{tooltip}}"
+      aria-label="Осмотреть {{name}}" aria-description="{{detail}}" aria-haspopup="dialog" data-action="inspectOffer">
+      <span class="cp-loot-art-viewport"><span class="cp-sprite-fit" data-cp-fit-sprite>
+        {{#if art.sprite}}{{> cpArmorySprite this sprite=art.sprite}}
+        {{else}}<span class="cp-sprite"><img src="{{art.src}}" alt="" draggable="false"></span>{{/if}}
+      </span></span>
+    </button>
+    <span class="cp-stock cp-trade-quantity" aria-hidden="true">{{countBadge}}</span>
+    <span class="cp-trade-price" aria-hidden="true">{{priceBadge}}</span>
+    {{#if inCart}}<button type="button" class="cp-trade-remove" data-action="removeLine" aria-label="Убрать {{name}} из корзины" {{#if @root.busy}}disabled{{/if}}>×</button>{{/if}}
+  </div>
+{{/inline}}
+<section class="cp-merchant" aria-busy="{{#if busy}}true{{else}}false{{/if}}">
+  {{#if selected}}
+  <div class="cp-merchant-layout">
+    <section class="cp-merchant-stock" aria-label="Ассортимент">
+      <div class="cp-merchant-identity">
+        {{#if portrait}}<img class="cp-merchant-portrait" src="{{portrait}}" alt="" draggable="false">{{/if}}
+        <div><h2>{{selected.name}}</h2><button type="button" data-action="chooseMerchant" {{#if busy}}disabled{{/if}}>Сменить торговца</button></div>
+      </div>
+      <h3 class="cp-inventory-tab" tabindex="-1" data-storage-focus="assortment">Ассортимент</h3>
+      <div class="cp-merchant-scroll" data-cp-merchant-scroll data-storage-scroll="assortment">
+        <div class="cp-grid" role="group" aria-label="Товары торговца" style="--grid-w:{{stock.w}}; --grid-h:{{stock.h}}">
+          {{#each stock.tiles}}{{> cpTradeTile this side="buy"}}{{/each}}
+        </div>
+        {{#unless stock.tiles.length}}<p>В этой категории нет товаров.</p>{{/unless}}
+      </div>
+    </section>
+    <section class="cp-merchant-cart" aria-label="Корзины">
+      <header class="cp-merchant-cart-header">
+        <h2>Корзины</h2><span class="cp-trade-draft">Черновик</span>
+        <p class="cp-merchant-wallet">Баланс <strong>{{balance}}</strong></p>
+      </header>
+      <div class="cp-merchant-trays">
+        {{#each cartGroups}}
+        <section class="cp-merchant-side" aria-label="{{label}}">
+          <header>
+            <h3 class="cp-inventory-tab" tabindex="-1" data-storage-focus="cart-{{side}}">{{label}}</h3>
+            <span class="cp-trade-subtotal">{{units}} шт. · <strong>{{subtotal}}</strong></span>
+            <label><span class="sr-only">Категория · {{label}}</span><select data-trade-filter="{{side}}">
+              <option value="">Все категории</option>
+              {{#each offerCategories}}<option value="{{value}}" {{#if chosen}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select></label>
+          </header>
+          <div class="cp-merchant-scroll" data-cp-merchant-scroll data-storage-scroll="cart-{{side}}" data-trade-drop="{{side}}">
+            <div class="cp-grid" role="group" aria-label="Корзина · {{label}}" style="--grid-w:{{w}}; --grid-h:{{h}}">
+              {{#each tiles}}{{> cpTradeTile this side=../side inCart=true}}{{/each}}
+            </div>
+            {{#unless tiles.length}}<p class="cp-merchant-drop-hint">Перетащи сюда {{#if (eq side "buy")}}товар{{else}}вещь из инвентаря{{/if}}. Shift — весь остаток.</p>{{/unless}}
+          </div>
+        </section>
+        {{/each}}
+      </div>
+      {{#if removed}}<p class="cp-trade-notice" role="status">Позиции больше недоступны и убраны из корзины: {{removed}}.</p>{{/if}}
+      {{#if reviews.length}}
+      <section class="cp-trade-notice" aria-label="Изменившиеся условия" aria-live="polite">
+        <ul>{{#each reviews}}<li><strong>{{name}}</strong> · в корзине {{amount}} → {{review.amount}} шт. · в наличии {{expected}} → {{review.available}} · {{price}} → {{review.price}} кр./шт.
+          {{#if review.equipped}}· экипирован{{/if}}</li>{{/each}}</ul>
+        <button type="button" data-action="acceptChanges" data-trade-revision="{{cartRevision}}" {{#unless canAccept}}disabled{{/unless}}>Принять новые условия</button>
+      </section>{{/if}}
+      <footer class="cp-merchant-checkout">
+        {{#if checkout}}<dl class="cp-merchant-totals">
+          <div><dt>Покупка</dt><dd>{{checkout.buy}}</dd></div>
+          <div><dt>Продажа</dt><dd>{{checkout.sell}}</dd></div>
+          <div><dt>{{checkout.label}}</dt><dd>{{checkout.net}}</dd></div>
+        </dl>{{/if}}
+        <button type="button" class="cp-merchant-confirm" data-action="commitCart" data-trade-revision="{{cartRevision}}" {{#unless canConfirm}}disabled{{/unless}}>Подтвердить сделку</button>
+      </footer>
+    </section>
+    <section class="cp-merchant-player" data-cp-merchant-player data-cp-merchant-scroll data-storage-scroll="recipient" aria-label="{{player}}">
+      <h2 tabindex="-1" data-storage-focus="recipient">{{player}}</h2>
+      {{> cpArmoryBoard}}
+    </section>
+  </div>
+  {{else}}
+    <div class="cp-merchant-choose">
+      <h2>Выбери торговца</h2>
+      {{#each sources}}<button type="button" data-action="inspect" data-source-id="{{id}}">{{name}}</button>
+      {{else}}<p>Доступных торговцев нет.</p>{{/each}}
+    </div>
+  {{/if}}
+  <p class="cp-token-loot-status" role="status">
+    {{#if busy}}Проверяю сделку…{{else}}
+      {{#if needsGM}}Для сделки нужен подключённый ГМ.{{#if hasDraft}} Черновик сохранён.{{/if}} {{/if}}
+      {{#if totalError}}{{totalError}}{{else}}{{status}}{{/if}}
+    {{/if}}
+  </p>
+</section>

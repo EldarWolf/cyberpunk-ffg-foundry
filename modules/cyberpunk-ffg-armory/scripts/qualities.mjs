@@ -4,7 +4,7 @@ const active = new Set(["auto-fire", "blast", "burn", "concussive", "disorient",
 const rated = new Set(["accurate", "blast", "breach", "burn", "concussive", "cumbersome", "defensive", "deflection",
   "disorient", "ensnare", "guided", "inaccurate", "limited-ammo", "linked", "pierce", "prepare", "slow-firing",
   "stun", "vicious"]);
-const known = [...new Set([...active, ...rated, "inferior", "superior", "ion", "reinforced", "unwieldy"])].sort();
+const known = [...new Set([...active, ...rated, "big-mag", "small-mag", "inferior", "superior", "ion", "reinforced", "unwieldy"])].sort();
 export const qualityCatalog = Object.freeze(known.map(id => Object.freeze({
   id, name: id.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join("-"), rated: rated.has(id),
   activation: active.has(id) ? "active" : "passive",

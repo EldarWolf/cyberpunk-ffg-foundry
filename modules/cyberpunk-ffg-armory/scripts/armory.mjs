@@ -1,5 +1,7 @@
 import { registerAugmentHooks } from "./augments.mjs";
 import { registerSheetRail } from "./sheet-rail.mjs";
+import { registerTapWindow } from "./tap-window.mjs";
+import { registerTapNodeSettings } from "./tap-node-service.mjs";
 import { cmMigration, cmMigrationId } from "./cm-migration.mjs";
 import { installAttackRoutes } from "./entrypoints.mjs";
 import { registerGridPlacement } from "./grid-placement.mjs";
@@ -10,7 +12,10 @@ import { lootDirectoryChanged, registerLootWindow } from "./loot-window.mjs";
 import { moduleId } from "./profiles.mjs";
 import { createArmouryApi } from "./public-api.mjs";
 import { registerWeaponPanels } from "./weapon-panel.mjs";
+import { registerWeaponSheetTab } from "./weapon-sheet-tab.mjs";
 import { registerWorkbench } from "./workbench.mjs";
+import { registerSpriteEditor } from "./sprite-editor.mjs";
+import { canEditSprite, registerSpriteLibrary } from "./sprite-layout.mjs";
 import { attackWeapon } from "./attack.mjs";
 import { openConsumable } from "./inventory-controls.mjs";
 import { canOpenItemWorkshop, registerItemWorkshop } from "./item-workshop.mjs";
@@ -18,9 +23,12 @@ import { consumable } from "./consumables.mjs";
 import { containerData, descendants } from "./containers.mjs";
 import { physical, snapshot } from "./inventory.mjs";
 import { implantInstalled } from "./augment-state.mjs";
-import { setAmmoState } from "./ammo.mjs";
-import { backpackDespair } from "./ammo-reserve.mjs";
+import { setAmmoState, spendOutOfAmmo } from "./ammo.mjs";
+import { backpackDespair, canSpendOutOfAmmo } from "./ammo-reserve.mjs";
 import { weaponState } from "./profiles.mjs";
+import { registerRoller } from "./roller.mjs";
+import { attachRollCard } from "./roller-card.mjs";
+import { registerRiggerConsole, registerRiggerSetting } from "./rigger-window.mjs";
 
 const coreId = "cyberpunk-ffg-core";
 let registeredCore;
@@ -44,7 +52,10 @@ Hooks.once("init", () => {
   if (game.system.id !== "starwarsffg") return;
   registerDomain();
   registerLootDirectory(() => Hooks.callAll(lootDirectoryChanged));
+  registerSpriteLibrary();
   registerStorageControls();
+  registerRiggerSetting();
+  registerTapNodeSettings();
   if (game.modules.get(coreId)?.active) registerAugmentHooks();
   Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
     if (!sheet.actor?.isOwner || !game.modules.get(coreId)?.active) return;
@@ -57,31 +68,55 @@ Hooks.once("init", () => {
   });
   Hooks.on("hotbarDrop", (_bar, data, slot) => game.modules.get(moduleId).api?.onHotbarDrop(data, slot));
   Hooks.on("renderChatMessageHTML", (message, html) => {
+    if (!message.isContentVisible) return;
+    const rollCard = attachRollCard(message, html);
     const result = message.getFlag(moduleId, "result");
-    if (!game.user.isGM || !message.isContentVisible || !result?.backpackLoadId || !(result.despair > 0)
-      || !html.querySelector(".cp-ffg-result")) return;
+    if (!game.user.isGM || (!rollCard && !html.querySelector(".cp-ffg-result"))) return;
+    const backpack = result?.backpackLoadId && result.despair > 0;
+    if (!backpack && !canSpendOutOfAmmo(result)) return;
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "Despair · исчерпать Backpack";
+    button.textContent = backpack ? "Despair · исчерпать Backpack" : "Закончились боеприпасы";
     button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      button.disabled = true;
       try {
+        if (!backpack) return await spendOutOfAmmo(message.id);
         const weapon = await foundry.utils.fromUuid(result.itemUuid);
         const profile = weaponState(weapon)?.profiles.find(entry => entry.id === result.profileId);
         if (!profile || !backpackDespair(weapon, profile, message)) throw new Error("Эта карточка относится к другому заряду.");
         await setAmmoState(weapon, profile.id, "depleted", { messageId: message.id });
-        button.disabled = true;
       } catch (error) {
         ui.notifications.warn(error.message);
       }
     });
     // The FFG fork replaces .message-content asynchronously while drawing dice symbols.
-    html.append(button);
+    (rollCard ?? html).append(button);
   });
   Hooks.on("getItemSheetHeaderButtons", (sheet, buttons) => {
     const item = sheet.item ?? sheet.object;
+    if (canEditSprite(item, game.user)) buttons.unshift({
+      class: "cp-ffg-sprite-button", icon: "fa-solid fa-layer-group", label: "Спрайт",
+      onclick: () => runtime.openSpriteEditor?.(item),
+    });
     if (!canOpenItemWorkshop(item, game.user)) return;
     buttons.unshift({ class: "cp-ffg-item-workshop", icon: "fa-solid fa-wrench", label: "Мастерская",
       onclick: () => runtime.openItemWorkshop?.(item, sheet) });
+  });
+  Hooks.on("renderItemSheet", (sheet, html) => {
+    const item = sheet.item ?? sheet.object;
+    if (item?.type !== "weapon") return;
+    const root = html?.[0] ?? html;
+    const entry = root?.querySelector?.("a.cp-ffg-item-workshop:not([role])");
+    if (!entry) return;
+    entry.setAttribute("role", "button");
+    entry.tabIndex = 0;
+    entry.dataset.keyboardFocus = "true";
+    entry.addEventListener("keydown", event => {
+      if (!["Enter", " "].includes(event.key) || event.repeat) return;
+      event.preventDefault();
+      runtime.openItemWorkshop?.(item, sheet);
+    });
   });
   Hooks.on("renderActorSheet", (sheet, html) => {
     if (!sheet.actor?.isOwner) return;
@@ -156,15 +191,20 @@ Hooks.once("ready", () => {
   registerLootRequests();
   registerGridPlacement();
   registerProtectionEffects();
+  registerRoller();
   const openWorkbench = registerWorkbench();
-  const openItemWorkshop = registerItemWorkshop(registeredCore.registry, openWorkbench, attackWeapon);
+  const openSpriteEditor = registerSpriteEditor();
+  const openItemWorkshop = registerItemWorkshop(registeredCore.registry);
   const openLootWindow = registerLootWindow();
+  const tap = registerTapWindow(registeredCore.DockedPanel);
+  const rigger = registerRiggerConsole(registeredCore.DockedPanel);
   registerStorageTokens(openLootWindow);
   const { openPanel, toggleInventory, openContainer, getPanel } = registerWeaponPanels(registeredCore.DockedPanel,
-    openWorkbench, openLootWindow, openItemWorkshop);
-  registerSheetRail(registeredCore.registry, openPanel, getPanel);
+    openWorkbench, openLootWindow, openItemWorkshop, tap);
+  registerWeaponSheetTab(registeredCore.registry);
+  registerSheetRail(registeredCore.registry, openPanel, getPanel, tap, rigger);
   const { onHotbarDrop } = installAttackRoutes();
-  runtime = { openPanel, onHotbarDrop, openWorkbench, toggleInventory, openContainer, openItemWorkshop, openLootWindow };
+  runtime = { openPanel, onHotbarDrop, openWorkbench, toggleInventory, openContainer, openItemWorkshop, openLootWindow, openSpriteEditor };
   const stylesheet = document.createElement("link");
   stylesheet.rel = "stylesheet";
   stylesheet.href = foundry.utils.getRoute(`modules/${moduleId}/styles/armory.css`);

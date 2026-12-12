@@ -1,0 +1,133 @@
+<div class="cp-sprite-author">
+  <div class="cp-sprite-author-tools">
+    <div class="cp-sprite-author-path">
+      <label>Базовый PNG
+        <input type="text" data-sprite-base value="{{baseImage}}" placeholder="{{defaultBase}}" spellcheck="false">
+      </label>
+      <button type="button" data-action="browse" data-field="base" aria-label="Выбрать базовый PNG"><i class="fa-solid fa-folder-open"></i></button>
+    </div>
+    <label>Зум
+      <select data-sprite-zoom>{{#each zoom}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}%</option>{{/each}}</select>
+    </label>
+  </div>
+  <div class="cp-sprite-author-body">
+    <section class="cp-sprite-author-frame" aria-label="Предпросмотр на сетке">
+      <div class="cp-sprite-author-stage{{#if brush}} cp-sprite-mask-drawing{{/if}}" data-sprite-stage
+        {{#if brush}}tabindex="0" aria-label="Рисование маски"{{/if}} hidden>
+        <canvas aria-label="Композиция спрайта" role="img"></canvas>
+        <canvas data-sprite-outline aria-hidden="true" hidden></canvas>
+        <span class="cp-sprite-author-marker" aria-hidden="true" data-sprite-marker hidden></span>
+      </div>
+    </section>
+    <aside class="cp-sprite-author-side">
+      <section>
+        <div class="cp-sprite-author-heading">
+          <h2>Слои</h2>
+          <button type="button" data-action="addImage"><i class="fa-solid fa-plus" aria-hidden="true"></i> Изображение</button>
+        </div>
+        <div class="cp-sprite-author-rows">
+          <button type="button" data-action="pickLayer" data-layer-key="base" aria-pressed="{{base}}">Основа</button>
+          {{#each layers}}
+            <button type="button" data-action="pickLayer" data-layer-key="{{key}}" aria-pressed="{{selected}}" title="{{src}}">
+              <span data-sprite-layer-name>{{name}}</span><small>{{kind}}{{#if hidden}} · скрыт{{/if}}</small>
+            </button>
+          {{/each}}
+        </div>
+        <details class="cp-sprite-author-upgrade">
+          <summary>Привязать PNG апгрейда</summary>
+          <div class="cp-sprite-author-path">
+            <label>PNG детали
+              <input type="text" data-sprite-add list="cp-png-{{id}}" placeholder="Путь к файлу" spellcheck="false">
+            </label>
+            <button type="button" data-action="browse" data-field="add" aria-label="Выбрать PNG детали"><i class="fa-solid fa-folder-open"></i></button>
+          </div>
+          <datalist id="cp-png-{{id}}">{{#each library}}<option value="{{src}}">{{name}}</option>{{/each}}</datalist>
+          <button type="button" data-action="addLayer"><i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить привязку</button>
+        </details>
+      </section>
+      {{#if layer}}
+        <section>
+          <h2>{{#if picture}}Изображение{{else}}Привязка{{/if}}</h2>
+          {{#if picture}}<label>Имя слоя<input type="text" maxlength="120" data-sprite-name value="{{picture.name}}"></label>{{/if}}
+          <div class="cp-sprite-author-buttons">
+            <button type="button" data-action="moveLayer" data-direction="-1" {{#unless lower}}disabled{{/unless}}>Ниже</button>
+            <button type="button" data-action="moveLayer" data-direction="1" {{#unless raise}}disabled{{/unless}}>Выше</button>
+            <button type="button" data-action="toggleLayer">{{#if hidden}}Показать{{else}}Скрыть{{/if}}</button>
+            <button type="button" data-action="removeLayer">Убрать слой</button>
+          </div>
+          {{#if upgrade}}<div class="cp-sprite-author-path">
+            <label>Декоративный слой под деталью
+              <input type="text" data-sprite-underlay value="{{layer.underlay.src}}" placeholder="Путь к PNG" spellcheck="false">
+            </label>
+            <button type="button" data-action="browse" data-field="underlay" aria-label="Выбрать декоративный PNG"><i class="fa-solid fa-folder-open"></i></button>
+          </div>
+          {{#if layer.underlay}}
+            <label>Перемещать
+              <select data-sprite-target>
+                <option value="overlay" {{#unless underlay}}selected{{/unless}}>Деталь</option>
+                <option value="underlay" {{#if underlay}}selected{{/if}}>Декоративный слой</option>
+              </select>
+            </label>
+          {{/if}}{{/if}}
+          <div class="cp-sprite-author-fields">
+            {{#each transform}}
+              <label>{{label}}<input type="number" step="any" min="{{min}}" max="{{max}}" data-sprite-field="{{key}}" value="{{value}}"></label>
+            {{/each}}
+          </div>
+          {{#if upgrade}}<h3>Общая точка PNG</h3>
+          <div class="cp-sprite-author-fields">
+            {{#each anchor}}
+              <label>{{label}}<input type="number" step="any" min="-8192" max="8192" data-sprite-anchor="{{key}}" value="{{value}}"></label>
+            {{/each}}
+          </div>
+          <p>Точка в самом PNG действует на всех основах с этим слоем. Координаты отсчитываются от верхнего левого угла.</p>{{/if}}
+        </section>
+      {{/if}}
+      <section>
+        <div class="cp-sprite-author-heading">
+          <h2>Маска</h2>
+          <button type="button" data-action="maskTools" aria-expanded="{{maskTools}}">
+            {{#if mask}}Перерисовать{{else}}<i class="fa-solid fa-plus" aria-hidden="true"></i> Маска{{/if}}
+          </button>
+        </div>
+        {{#if maskTools}}
+          <div class="cp-sprite-author-buttons">
+            <button type="button" data-action="shape" data-shape="rectangle">Прямоугольник</button>
+            <button type="button" data-action="shape" data-shape="polygon">Многоугольник</button>
+          </div>
+        {{/if}}
+        {{#if brush}}
+          {{#if polygon}}
+            <p>Поставь вершины на холсте, затем нажми «Готово» или Enter.</p>
+            <button type="button" data-action="finishMask">Готово</button>
+          {{else}}
+            <p>Потяни от одного угла маски до другого на холсте.</p>
+          {{/if}}
+          <button type="button" data-action="cancelMask">Отменить рисование</button>
+        {{/if}}
+        {{#if mask}}
+          <p>Скрыть внутри{{#unless mask.enabled}} · выключена{{/unless}}</p>
+          <div class="cp-sprite-author-buttons">
+            <button type="button" data-action="toggleMask">{{#if mask.enabled}}Отключить маску{{else}}Включить маску{{/if}}</button>
+            <button type="button" data-action="removeMask">Удалить маску</button>
+          </div>
+          <label>Включать маску
+            <select data-sprite-mask-condition>
+              <option value="">Всегда</option>
+              {{#each conditions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>С апгрейдом «{{name}}»</option>{{/each}}
+            </select>
+          </label>
+          {{#if mask.upgrade}}
+            <label class="cp-sprite-mask-preview"><input type="checkbox" data-sprite-mask-preview {{#if conditionPreview}}checked{{/if}}> Показать условную маску в редакторе</label>
+          {{/if}}
+        {{/if}}
+      </section>
+    </aside>
+  </div>
+  <footer>
+    <span data-sprite-status role="status"></span>
+    <button type="button" data-action="reset">Сбросить</button>
+    <button type="button" data-action="cancel">Отмена</button>
+    <button type="button" data-action="save" {{#unless dirty}}disabled{{/unless}}>Сохранить</button>
+  </footer>
+</div>

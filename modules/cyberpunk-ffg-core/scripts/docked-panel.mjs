@@ -9,6 +9,17 @@ function sheetElement(sheet) {
   return element instanceof HTMLElement ? element : element?.[0];
 }
 
+async function queueDock(sheet, operation) {
+  const previous = opening.get(sheet) ?? Promise.resolve();
+  const queued = previous.catch(() => undefined).then(operation);
+  opening.set(sheet, queued);
+  try {
+    return await queued;
+  } finally {
+    if (opening.get(sheet) === queued) opening.delete(sheet);
+  }
+}
+
 export function computeDockedLayout({
   viewportWidth, viewportHeight, hostRect, panelWidth = 400, panelHeight,
   railClearance = 48, gap = 6, margin = 8, minPanelWidth = 280, matchHeight = true,
@@ -57,8 +68,7 @@ export class DockedPanel extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async open(sheet, options = {}) {
     if (!sheet) throw new TypeError("Для панели нужен открытый лист.");
-    const previous = opening.get(sheet) ?? Promise.resolve();
-    const queued = previous.catch(() => undefined).then(async () => {
+    return queueDock(sheet, async () => {
       const current = active.get(sheet);
       if (current?.constructor === this) {
         current.bringToFront();
@@ -77,12 +87,6 @@ export class DockedPanel extends HandlebarsApplicationMixin(ApplicationV2) {
         throw error;
       }
     });
-    opening.set(sheet, queued);
-    try {
-      return await queued;
-    } finally {
-      if (opening.get(sheet) === queued) opening.delete(sheet);
-    }
   }
 
   static listActive(sheet) {
@@ -118,6 +122,8 @@ export class DockedPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   get hostSheet() { return this.#sheet; }
   get dockMode() { return this.#mode; }
   get dockWidth() { return this.options.position?.width; }
+  get dockHeight() { return this.position?.height; }
+  requestDockLayout() { this.#sync(); }
 
   _getFrameButtons(options) {
     return [
@@ -136,11 +142,23 @@ export class DockedPanel extends HandlebarsApplicationMixin(ApplicationV2) {
 
   detach() {
     this.#mode = "floating";
+    if (this.options.dock?.releaseOnDetach && active.get(this.#sheet) === this) active.delete(this.#sheet);
     this.#stopObserving();
     this.#displayMode();
   }
 
-  redock() { return this.attach(); }
+  redock() {
+    if (!this.options.dock?.releaseOnDetach) return this.attach();
+    return queueDock(this.#sheet, async () => {
+      if (!this.rendered) return;
+      const current = active.get(this.#sheet);
+      if (current !== this) await current?.close();
+      await this.attach();
+      active.set(this.#sheet, this);
+      this.bringToFront();
+      return this;
+    });
+  }
 
   bringToFront() {
     if (this.#focusing) return;
@@ -213,7 +231,7 @@ export class DockedPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     const dock = this.options.dock ?? {};
     const layout = computeDockedLayout({
       viewportWidth: document.documentElement.clientWidth, viewportHeight: document.documentElement.clientHeight,
-      hostRect: rect, panelWidth: this.dockWidth, panelHeight: this.position?.height,
+      hostRect: rect, panelWidth: this.dockWidth, panelHeight: this.dockHeight,
       railClearance: dock.railClearance, gap: dock.gap, margin: dock.viewportMargin,
       matchHeight: dock.matchHeight, minPanelWidth: dock.minPanelWidth,
     });

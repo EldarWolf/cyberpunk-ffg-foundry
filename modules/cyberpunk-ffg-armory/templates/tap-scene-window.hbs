@@ -1,0 +1,323 @@
+<section class="cp-node-scene" lang="ru">
+  {{#if board}}
+    <div class="cp-node-stage" {{#if editor}}data-editing{{/if}} data-node-stage tabindex="0" role="region" aria-label="Схема узлов. Перетаскивай фон или нажимай стрелки. Shift+F10 для меню."
+      data-node-focus="stage">
+      <div class="cp-node-plane" data-node-plane>
+        <svg class="cp-node-wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {{#each edges}}<line x1="{{p.x}}" y1="{{p.y}}" x2="{{q.x}}" y2="{{q.y}}" data-wire="{{id}}"
+            class="{{#unless open}}gate{{/unless}}" {{#if route}}data-route{{/if}} vector-effect="non-scaling-stroke" />{{/each}}
+        </svg>
+        {{#each edges}}
+          <button type="button" class="cp-node-link {{#unless open}}cp-node-link--gate{{/unless}}" style="--x:{{x}}%;--y:{{y}}%"
+            data-action="nodePick" data-kind="edge" data-id="{{id}}" data-node-focus="pick-edge-{{id}}" {{#if gate}}data-gate{{/if}}
+            title="{{label}}" aria-label="{{label}}" aria-pressed="{{#if selected}}true{{else}}false{{/if}}">
+            <svg class="cp-node-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="{{glyph}}"/></svg>
+            {{#if gate}}<span>{{#if masked}}?{{else}}{{rating}}{{/if}}</span>{{/if}}
+          </button>
+        {{/each}}
+        {{#each nodes}}
+          <button type="button" class="cp-node-marker" style="--x:{{x}}%;--y:{{y}}%" data-map-node="{{id}}" data-code="{{code}}"
+            {{#if available}}data-reachable{{/if}} {{#unless known}}data-hidden-node{{/unless}} {{#if player}}data-occupied{{/if}} {{#if masked}}data-masked{{/if}} {{#if exit}}data-exit{{/if}}
+            data-action="nodePick" data-kind="node" data-id="{{id}}" data-node-focus="pick-node-{{id}}"
+            title="{{label}}" aria-label="{{label}}" aria-pressed="{{#if selected}}true{{else}}false{{/if}}">
+            <span class="cp-node-shape"><svg class="cp-node-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="{{glyph}}"/></svg></span>
+            <strong class="cp-node-name">{{name}}</strong>
+            <span class="cp-node-markers">
+              {{#if player}}<span class="cp-node-player">{{players}}</span>{{/if}}
+              {{#if sysop}}<span class="cp-node-sysop">Сисоп</span>{{/if}}
+              {{#unless player}}{{#unless sysop}}{{#if masked}}Обнаружен{{else}}{{#if maskedForPlayer}}Маска{{else}}{{#if entry}}Вход{{else}}{{#if available}}Доступен{{else}}{{#unless known}}В тумане{{/unless}}{{/if}}{{/if}}{{/if}}{{/if}}{{/unless}}{{/unless}}
+            </span>
+          </button>
+        {{/each}}
+      </div>
+      <div class="cp-node-top">
+        {{#if isPlayer}}
+          <span class="cp-node-meta">Разведано · {{board.nodes.length}}{{#if board.fog}}　В тумане · {{board.fog}}{{/if}}</span>
+        {{else}}
+          {{#if editor}}
+            <div class="cp-node-buttons">
+              {{#if setup}}<button type="button" data-action="nodePanel" data-panel="setup" data-node-focus="setup">Настроить</button>
+              {{else}}<button type="button" data-action="nodePanel" data-panel="settings">Карта</button>{{/if}}
+              <button type="button" data-action="nodeArchive" data-node-focus="archive">Сохранить карту</button>
+              <button type="button" data-action="nodeCancelEdit" data-node-focus="cancel-setup">Отмена</button>
+            </div>
+          {{else}}
+            {{#if canStart}}<div class="cp-node-buttons">
+              {{#if manage}}<button type="button" data-action="nodePanel" data-panel="members" data-node-focus="roster">Участники · {{members.length}}</button>{{/if}}
+              {{#if canEdit}}<button type="button" data-action="nodeEdit" title="Перетаскивать узлы и менять связи">Правка</button>{{/if}}
+              <button type="button" data-action="nodePanel" data-panel="library" data-node-focus="book">Библиотека</button>
+              <button type="button" data-action="nodeStart" data-node-focus="start">+ Карта</button>
+            </div>{{/if}}
+          {{/if}}
+          {{#unless view}}{{#if admitted}}<button type="button" class="cp-node-meta" data-action="nodePanel" data-panel="info" data-node-focus="admission">{{admitted}} · {{admittedStatus}}</button>{{/if}}{{/unless}}
+          {{#if view}}{{#unless view.done}}
+            <div class="cp-node-intent">
+              <span data-node-intent role="status"></span>
+              {{#unless editor}}<button type="button" data-action="nodeFocusIntent" hidden>К выбору</button>{{/unless}}
+            </div>
+          {{/unless}}{{/if}}
+        {{/if}}
+        {{#if saved}}<span class="cp-node-meta" role="status" data-template-saved>{{saved}}</span>{{/if}}
+      </div>
+      <div class="cp-node-tools" role="group" aria-label="Масштаб карты">
+        <button type="button" data-action="nodeZoom" data-op="out" data-node-focus="zoom-out" aria-label="Уменьшить карту">−</button>
+        <button type="button" data-action="nodeZoom" data-op="fit" data-node-focus="fit" aria-label="Вписать карту"><span data-node-scale>{{scale}}%</span></button>
+        <button type="button" data-action="nodeZoom" data-op="in" data-node-focus="zoom-in" aria-label="Увеличить карту">+</button>
+      </div>
+      {{#if view.mapNotice}}<button type="button" class="cp-node-notice" data-node-map-update data-action="nodePanel" data-panel="history">{{view.mapNotice}}</button>{{/if}}
+    </div>
+    <footer class="cp-node-bar">
+      <div class="cp-node-caption" aria-live="polite">
+        <strong title="{{label}}">{{label}}</strong>
+        <small {{#if strip.blocked}}data-blocked{{/if}} title="{{#if strip.note}}{{strip.note}}{{else}}{{strip.description}}{{/if}}">{{#if setup}}Вход · {{entryName}}{{else}}{{#if activeEdit}}Перетащи узел · ПКМ для связей{{else}}{{strip.description}}{{/if}}{{/if}}</small>
+      </div>
+      <button type="button" class="cp-node-more" data-action="nodeMenu" data-node-focus="more" aria-label="Действия с выбранным объектом" title="Действия · Shift+F10">⋯</button>
+      {{#if setup}}
+        {{#if canPublish}}<button type="button" class="cp-node-primary" data-action="nodeSave" data-node-focus="publish">Открыть доступ</button>{{/if}}
+      {{else}}
+        {{#if activeEdit}}<button type="button" class="cp-node-primary" data-action="nodeSave" data-node-focus="apply">Применить правки</button>
+        {{else}}
+          {{#if strip.action}}
+            {{#if strip.move}}<button type="button" class="cp-node-primary" data-action="nodeMove" data-to="{{strip.move.to}}" data-from="{{origin}}" data-node-focus="move">Перейти</button>
+            {{else}}<button type="button" class="cp-node-primary" data-action="nodeFreeRoll" data-node-focus="roll">Бросок</button>{{/if}}
+          {{/if}}
+        {{/if}}
+      {{/if}}
+    </footer>
+  {{else}}
+    <div class="cp-node-welcome">
+      {{#if locked}}
+        <form class="cp-node-setup" aria-label="Хранилище карт TAP">
+          {{#if initialized}}
+            <p>Введи ключ карты, чтобы продолжить сохранённый в мире сеанс TAP.</p>
+            <label>Ключ карты <input type="password" maxlength="64" autocomplete="off" spellcheck="false" data-node-key data-node-focus="key"></label>
+            <button type="submit" class="cp-node-primary" data-action="nodeUnlock">Открыть хранилище</button>
+          {{else}}
+            <p>Создай и сохрани ключ отдельно. Он понадобится ГМу для продолжения на другом устройстве или после перезагрузки.</p>
+            {{#if newKey}}
+              <label>Скопируй ключ карты <input type="text" readonly value="{{newKey}}" spellcheck="false" data-node-key data-node-focus="key"></label>
+              <button type="submit" class="cp-node-primary" data-action="nodeUnlock">Ключ сохранён · создать хранилище</button>
+            {{else}}
+              <button type="button" class="cp-node-primary" data-action="nodeGenerateKey" data-node-focus="generate-key">Создать ключ карты</button>
+            {{/if}}
+          {{/if}}
+        </form>
+      {{else}}
+        {{#if canStart}}
+          <div class="cp-node-buttons">
+            <button type="button" class="cp-node-primary" data-action="nodeStart" data-node-focus="start">Новая карта</button>
+            <button type="button" data-action="nodePanel" data-panel="library" data-node-focus="book">Библиотека</button>
+          </div>
+        {{else}}
+          {{#unless error}}<p>{{#if offerReady}}ГМ открыл доступ. В TAP нажми «Начать взлом».{{else}}Карта пока недоступна.{{/if}}</p>{{/unless}}
+        {{/if}}
+      {{/if}}
+    </div>
+  {{/if}}
+  {{#unless panel}}{{#if error}}<p class="cp-node-error" role="alert">{{error}}</p>{{/if}}{{/unless}}
+  {{#if panel}}
+    <div class="cp-node-layer">
+      <section class="cp-node-sheet {{#if menu}}cp-node-menu{{/if}}" role="dialog" aria-modal="true" aria-label="Действия TAP">
+        {{#if error}}<p class="cp-node-error" role="alert">{{error}}</p>{{/if}}
+        {{#if menu}}
+          <h3>{{#if blank}}{{title}}{{else}}{{label}}{{/if}}</h3>
+          {{#unless blank}}
+            {{#if manage}}{{#if isNode}}<button type="button" data-action="nodePanel" data-panel="audience">Видимость узла</button>{{/if}}{{/if}}
+            {{#if detailNode.masked}}{{#if canEnd}}<button type="button" data-action="nodeFreeRoll" data-scout>Разведать</button>{{/if}}{{/if}}
+            {{#each strip.menuActions}}
+              <button type="button" data-action="{{action}}" data-kind="{{kind}}" data-target="{{target}}" data-to="{{to}}" data-from="{{../origin}}">{{label}}{{#if cost}} · {{cost}}{{/if}}</button>
+            {{/each}}
+            {{#if canChange}}
+              {{#if editor}}<button type="button" data-action="nodePanel" data-panel="properties">{{#if isNode}}Свойства{{else}}Связь · откуда и куда{{/if}}</button>
+              {{else}}<button type="button" data-action="nodeEdit" data-panel="properties">{{#if isNode}}Изменить свойства{{else}}Связь · откуда и куда{{/if}}</button>{{/if}}
+              {{#if setup}}{{#if isNode}}<button type="button" data-action="nodeDraftEntry">Назначить входом</button>{{/if}}{{/if}}
+              {{#if canReplaceEntry}}<button type="button" data-action="nodeSetEntry">Назначить входом</button>{{/if}}
+            {{/if}}
+            {{#if canRepublish}}<button type="button" data-action="nodeRepublish">Открыть доступ здесь</button>{{/if}}
+            <button type="button" data-action="nodePanel" data-panel="info">Осмотреть</button>
+          {{/unless}}
+          {{#if canChange}}
+            {{#unless editor}}<button type="button" data-action="nodeEdit">Переместить узлы</button>{{/unless}}
+            <button type="button" data-action="nodeAdd" data-kind="node">+ Узел</button>
+            <button type="button" data-action="nodeAdd" data-kind="edge">+ Связь</button>
+            {{#if editor}}<button type="button" data-action="nodePanel" data-panel="{{#if setup}}setup{{else}}settings{{/if}}">Параметры карты</button>
+            {{else}}<button type="button" data-action="nodeEdit" data-panel="settings">Параметры карты</button>{{/if}}
+          {{/if}}
+          {{#if manage}}<button type="button" data-action="nodePanel" data-panel="members">Участники</button>{{/if}}
+          {{#if canWithdraw}}<button type="button" data-action="nodeWithdraw">Отозвать допуск</button>{{/if}}
+          {{#if view}}<button type="button" data-action="nodePanel" data-panel="history">История и результаты</button>{{/if}}
+          {{#if canEnd}}{{#unless editor}}
+            <button type="button" data-action="nodeFreeRoll">Свободный бросок</button>
+            <button type="button" class="cp-node-leave" data-action="nodeExit">{{#if isPlayer}}Выйти из сеанса{{else}}Завершить сеанс{{/if}}</button>
+          {{/unless}}{{/if}}
+        {{/if}}
+        {{#if showMembers}}
+          <h3>Участники карты</h3>
+          {{#each members}}
+            <article class="cp-node-seat">
+              <strong>{{name}} · {{owner}}</strong>
+              {{#if waiting}}
+                <label>Точка входа · {{name}}
+                  <select>{{#each nodes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+                </label>
+              {{else}}<span>{{#if done}}Вышел{{else}}На карте{{/if}} · {{where}} / вход · {{entry}}</span>{{/if}}
+              <span data-member-intent="{{id}}"></span>
+              <div class="cp-node-buttons">
+                {{#if playing}}
+                  {{#if selected}}<span>В фокусе</span>{{else}}
+                    <button type="button" data-action="nodeMember" data-op="focus" data-member="{{id}}">В фокус</button>
+                  {{/if}}
+                {{/if}}
+                {{#if waiting}}<button type="button" data-action="nodeMember" data-op="entry" data-member="{{id}}">Сменить вход</button>{{/if}}
+                <button type="button" class="cp-node-leave" data-action="nodeMember" data-op="remove" data-member="{{id}}">Отозвать</button>
+              </div>
+            </article>
+          {{/each}}
+          {{#if eligible.length}}
+            <form data-invite>
+              <label>Новый участник
+                <select name="pair" data-node-focus="invite-who">{{#each eligible}}<option value="{{id}}">{{name}}</option>{{/each}}</select>
+              </label>
+              <label>Старт участника
+                <select name="start" data-node-focus="invite-start">{{#each nodes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+              </label>
+              <button type="button" class="cp-node-primary" data-action="nodeInvite">Открыть доступ</button>
+            </form>
+          {{else}}<p>Других владельцев с установленным TAP нет.</p>{{/if}}
+        {{/if}}
+        {{#if showAudience}}
+          <h3>Видимость · {{label}}</h3>
+          {{#each members}}{{#unless done}}
+            <label class="cp-node-recipient"><input type="checkbox" data-audience value="{{id}}" {{#if selected}}checked{{/if}}>
+              <span>{{name}} · {{owner}}</span><strong>{{knowledge}}</strong></label>
+          {{/unless}}{{/each}}
+          <label class="cp-node-recipient"><input type="checkbox" data-audience-all>Всем допущенным</label>
+          <div class="cp-node-buttons">
+            <button type="button" data-action="nodeShare" data-mode="hidden">Скрыть</button>
+            <button type="button" data-action="nodeShare" data-mode="masked">Обнаружить · ?</button>
+            <button type="button" class="cp-node-primary" data-action="nodeShare" data-mode="known">Раскрыть</button>
+          </div>
+          <p>«?» показывает точку и связи. Раскрытие не выдаёт награду и не открывает соседей.</p>
+        {{/if}}
+        {{#if showLibrary}}
+          <h3>Библиотека карт</h3>
+          {{#if library.length}}
+            <select aria-label="Сохранённые карты" data-map-library>{{#each library}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} · {{size}}</option>{{/each}}</select>
+            <button type="button" class="cp-node-primary" data-action="nodeLoad">Загрузить карту</button>
+          {{else}}<p>Пока нет сохранённых карт.</p>{{/if}}
+          <button type="button" data-action="nodeStart">Новая карта</button>
+        {{/if}}
+        {{#if showSetup}}
+          <h3>Подготовка карты</h3>
+          <form class="cp-node-setup" data-node-setup aria-label="Запуск сеанса TAP">
+          <div class="cp-node-buttons cp-node-source" role="group" aria-label="Источник карты">
+            <button type="button" data-action="nodeSource" data-source="manual" data-node-focus="manual" aria-pressed="{{#if isSeed}}false{{else}}true{{/if}}">Ручная карта</button>
+            <button type="button" data-action="nodeSource" data-source="seed" data-node-focus="seed-mode" aria-pressed="{{#if isSeed}}true{{else}}false{{/if}}">Генерация</button>
+            {{#if isSeed}}<button type="button" data-action="nodeGenerate" data-node-focus="generate">Сгенерировать черновик</button>{{/if}}
+          </div>
+          <div class="cp-node-setup-fields">
+            <label>Название <input name="name" value="{{editor.map.name}}" maxlength="100" data-node-focus="map-name"></label>
+            <label>Тип
+              <select name="type" data-node-focus="map-type">{{#each types}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+            </label>
+            <label>Сложность <input name="difficulty" type="number" value="{{editor.difficulty}}" min="0" max="5" data-node-focus="map-difficulty"></label>
+            {{#if isSeed}}<label>Размер <input name="size" type="number" value="{{editor.size}}" min="3" max="9" data-node-focus="map-size"></label>{{/if}}
+            {{#if canPublish}}<label>Хакер и владелец
+              <select name="owner" data-node-focus="owner"><option value="">Для допуска</option>{{#each setupActors.users}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+            </label>{{/if}}
+          </div>
+          <details data-node-advanced {{#if advanced}}open{{/if}}>
+            <summary data-node-focus="advanced">Дополнительные настройки</summary>
+            <div class="cp-node-setup-fields">
+              {{#if isSeed}}<label>Seed <input name="seed" value="{{editor.seed}}" maxlength="60" data-node-focus="seed"></label>{{/if}}
+              <label>Опорный узел карты
+                <select name="start">{{#each setupActors.anchors}}<option value="{{id}}" {{#if start}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+              </label>
+              <label>Старт сисопа
+                <select name="sysop">{{#each setupActors.anchors}}<option value="{{id}}" {{#if sysop}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+              </label>
+              <label>Выход
+                <select name="exit">{{#each setupActors.anchors}}<option value="{{id}}" {{#if exit}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+              </label>
+            </div>
+          </details>
+
+            <p>Вход · {{entryName}}. Для смены выбери узел на карте и нажми «⋯» → «Назначить входом».</p>
+            {{#if canPublish}}<button type="button" class="cp-node-primary" data-action="nodeSave" data-node-focus="save-setup">Открыть доступ</button>
+            {{else}}<p>Сеанс уже идёт. Другую карту можно подготовить и сохранить в библиотеке.</p>{{/if}}
+          </form>
+        {{/if}}
+        {{#if properties}}
+          <h3 data-node-inspection-title>{{label}}</h3>
+              {{#if draftNode}}
+                <form class="cp-node-inspector-form" data-node-form>
+                  <label>Название узла <input name="name" value="{{draftNode.name}}" maxlength="100" data-node-focus="edit-field"></label>
+                  <label>Сложность узла
+                    <select name="check" data-node-focus="edit-check">{{#each nodeChecks}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+                  </label>
+                  <label>Сложность разведки · только ГМ <input type="number" min="0" max="5" name="scout" value="{{draftNode.scout}}" placeholder="Не задана" data-node-focus="edit-scout"></label>
+                  <label>Тип защиты <select name="protection" data-node-focus="protection">{{#each protectionOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+                  <label>Описание для игрока <textarea name="flavor" rows="2" maxlength="320" data-node-focus="flavor">{{#if draftNode}}{{draftNode.flavor}}{{else}}{{draftEdge.flavor}}{{/if}}</textarea></label>
+                  <label>Результат · скрыт до выдачи <textarea name="reward" rows="2" maxlength="240" data-node-focus="edit-reward">{{draftNode.reward}}</textarea></label>
+                </form>
+              {{/if}}
+              {{#if draftEdge}}
+                <form class="cp-node-inspector-form" data-node-form>
+                  <label>Откуда <select name="from" data-node-focus="edit-field">{{#each related}}<option value="{{id}}" {{#if from}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+                  <label>Куда <select name="to" data-node-focus="edit-to">{{#each related}}<option value="{{id}}" {{#if to}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+                  <label>Связь
+                    <select name="kind" data-node-focus="edit-kind"><option value="open" {{#unless edgeGate}}selected{{/unless}}>Открытый проход</option>
+                      <option value="gate" {{#if edgeGate}}selected{{/if}}>Гейт</option></select>
+                  </label>
+                  {{#if resetsGate}}<p role="status">Новая связь получит закрытый гейт. Его можно открыть после применения.</p>{{/if}}
+                  {{#if edgeGate}}<label>Сложность гейта <input name="rating" type="number" value="{{draftEdge.rating}}" min="0" max="5" data-node-focus="edit-rating"></label>{{/if}}
+                  <label>Тип защиты <select name="protection" data-node-focus="protection">{{#each protectionOptions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+                  <label>Описание для игрока <textarea name="flavor" rows="2" maxlength="320" data-node-focus="flavor">{{#if draftNode}}{{draftNode.flavor}}{{else}}{{draftEdge.flavor}}{{/if}}</textarea></label>
+                </form>
+              {{/if}}
+          <div class="cp-node-buttons">
+            <button type="button" class="cp-node-leave" data-action="nodeRemove" data-node-focus="remove">{{#if draftEdge}}Убрать связь{{else}}Убрать узел{{/if}}</button>
+          </div>
+        {{/if}}
+        {{#if mapSettings}}
+          <h3>Параметры карты</h3>
+                  <form class="cp-node-inspector-form" data-node-map-settings>
+                    <label>Название карты <input name="name" value="{{editor.map.name}}" maxlength="100" data-node-focus="active-name"></label>
+                    <label>Сложность карты <input name="difficulty" type="number" value="{{editor.map.difficulty}}" min="0" max="5" data-node-focus="active-difficulty"></label>
+                  </form>
+        {{/if}}
+        {{#if showInfo}}
+          <h3>{{label}}</h3>
+          <p>{{subtitle}}</p>
+          {{#each checks}}
+            <div class="cp-node-rating"><span>{{name}}</span>{{#each dice}}<img alt="" src="{{this}}">{{/each}}</div>
+          {{/each}}
+          {{#if flavor}}<p class="cp-node-flavor">{{flavor}}</p>{{/if}}
+          {{#if gate}}{{#unless detailEdge}}{{#if gate.flavor}}<p class="cp-node-flavor">{{gate.flavor}}</p>{{/if}}{{/unless}}{{/if}}
+          {{#if detailNode.masked}}<p>Сведения скрыты. Результат разведки определяет ГМ.</p>
+            {{#if canEnd}}<button type="button" class="cp-node-primary" data-action="nodeFreeRoll" data-scout>Разведать</button>{{/if}}
+          {{/if}}
+          {{#if completed}}<p>Результат выдан</p>{{else}}
+            {{#if reward}}<p>Видно ГМу · {{reward}}</p>{{/if}}
+          {{/if}}
+          {{#if reason}}<p class="cp-node-reason" role="status">{{reason}}</p>{{/if}}
+        {{/if}}
+        {{#if history}}
+          <h3>История и результаты{{#if admittedActor}} · {{admittedActor}}{{/if}}</h3>
+            <div class="cp-node-journal-body" tabindex="0" aria-label="Записи журнала" data-node-focus="journal-content">
+              {{#if view.claims.length}}<ul aria-label="Получено">{{#each view.claims}}<li>{{name}} · {{reward}}</li>{{/each}}</ul>{{else}}<p>Результатов пока нет.</p>{{/if}}
+              {{#if view.journal.length}}<ol aria-label="Журнал">{{#each view.journal}}<li>{{this}}</li>{{/each}}</ol>{{/if}}
+            </div>
+          {{#if lastNotice}}<p>{{lastNotice}}</p>{{/if}}
+        {{/if}}
+        {{#unless menu}}
+          <div class="cp-node-buttons">
+            <button type="button" data-action="nodePanel" data-node-focus="back">К карте</button>
+            {{#if activeEdit}}<button type="button" data-action="nodeCancelEdit" data-node-focus="discard">Отмена правок</button>
+              <button type="button" class="cp-node-primary" data-action="nodeSave" data-node-focus="save-edit">Применить правки</button>{{/if}}
+          </div>
+        {{/unless}}
+      </section>
+    </div>
+  {{/if}}
+</section>

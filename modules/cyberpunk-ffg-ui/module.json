@@ -1,0 +1,42 @@
+{
+  "id": "cyberpunk-ffg-ui",
+  "title": "Cyberpunk UI",
+  "description": "Optional interface theme for Star Wars FFG sheets, chat and Cyberpunk Armory.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14.365",
+    "maximum": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "starwarsffg",
+        "type": "system"
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/ui.mjs"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    },
+    {
+      "lang": "ru",
+      "name": "Русский",
+      "path": "lang/ru.json"
+    }
+  ],
+  "authors": [
+    {
+      "name": "EldarWolf"
+    }
+  ],
+  "url": "https://github.com/EldarWolf/cyberpunk-ffg-foundry",
+  "manifest": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/download/v0.9.0-beta.1/cyberpunk-ffg-ui.json",
+  "download": "https://github.com/EldarWolf/cyberpunk-ffg-foundry/releases/download/v0.9.0-beta.1/cyberpunk-ffg-ui.zip"
+}

@@ -1,13 +1,14 @@
 import { augmentEffects } from "./augments.mjs";
 import { augmentSlots, equippedPath } from "./augment-state.mjs";
 import { canPlace, footprint, pockets } from "./grid.mjs";
-import { physical, writeInventory } from "./inventory.mjs";
+import { basePhysical, physical, writeInventory } from "./inventory.mjs";
 import { moduleId } from "./profiles.mjs";
 import { isGridSize, validInventory, validWeaponState } from "./schema.mjs";
 import { containerSurfaces, personalSurface, validateContainer } from "./containers.mjs";
 import { qualityList } from "./qualities.mjs";
 import { qualityProjection, qualityProjectionPath } from "./native-projection.mjs";
-import { isPrimarySlot, loadout, normalizeEquipmentSlot, primaryCapacity, primaryCost, primarySlot, suitableSlots } from "./equipment.mjs";
+import { isPrimarySlot, loadout, normalizeEquipmentSlot, primaryCapacity, primaryCost, primarySlot,
+  retiredEquipmentSlots, suitableSlots } from "./equipment.mjs";
 
 export const cmMigrationId = `${moduleId}.cm-data.v1`;
 const legacyScope = "cm-core";
@@ -286,7 +287,7 @@ function appendAugment({ item, legacy }, actorData, inventory, changes, effects,
     return;
   }
   const enabled = installed.length === 1;
-  const data = inventory ?? physical(item);
+  const data = inventory ?? basePhysical(item);
   changes[flagPath("augment")] = { slot, installed: enabled, returnPlacement: enabled ? data.placement ?? null : null };
   changes[equippedPath] = enabled;
   if (enabled && data.placement) changes[flagPath("inventory")] = { ...data, placement: null };
@@ -319,9 +320,10 @@ function addEquipmentUpdates(actor, actorData, itemUpdates, report) {
     if (previous && (Object.hasOwn(previous, "equippedSlot") || Object.hasOwn(previous, "worn") || previous.placement)) continue;
     const entry = itemUpdates.find(row => row._id === id) ?? { _id: id };
     if (entry[flagPath("augment")]?.installed) continue;
-    const next = entry[flagPath("inventory")] ?? physical(item);
+    const next = entry[flagPath("inventory")] ?? basePhysical(item);
     const draft = { type: item.type, system: item.system, actor: item.actor, uuid: item.uuid, flags: item.flags, getFlag: (scope, key) => key === "inventory" ? next
       : key === "weapon" && entry[flagPath("weapon")] ? entry[flagPath("weapon")] : item.getFlag(scope, key) };
+    if (retiredEquipmentSlots.includes(slot)) continue;
     const incompatible = !suitableSlots(draft).includes(primary ? "primary" : slot);
     if (primary && used + primaryCost(draft) > capacity) {
       report(item, "equipment", `Исходный предмет выходит за лимит Primary ${capacity}.`);

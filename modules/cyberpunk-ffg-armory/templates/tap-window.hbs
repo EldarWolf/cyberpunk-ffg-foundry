@@ -1,0 +1,87 @@
+{{#*inline "cpTapGlyph"}}<img class="cp-tap-glyph" src="{{this}}" alt="" draggable="false">{{/inline}}
+<section class="cp-tap" data-tap-actor="{{actorUuid}}" data-inventory-actor="{{actorUuid}}">
+  <header class="cp-tap-summary">
+    <div class="cp-tap-title" data-cp-panel-heading tabindex="-1">TAP</div>
+    <dl>
+      <div><dt>{{> cpTapGlyph glyphs.firewall}} Firewall</dt><dd>{{firewall}}{{#if bonus}} <small>модуль +{{bonus}}</small>{{/if}}</dd></div>
+      <div><dt>{{> cpTapGlyph glyphs.[neural-toughness]}} Нейростойкость</dt><dd>{{neuralToughness}}</dd></div>
+      <div><dt>{{> cpTapGlyph glyphs.ams}} Память</dt><dd>{{used}} / {{capacity}} AMS</dd></div>
+      <div><dt>{{> cpTapGlyph glyphs.range}} Дальность</dt><dd>{{range}}</dd></div>
+    </dl>
+  </header>
+  <div class="cp-tap-body">
+    <section class="cp-tap-panel" aria-label="Оборудование">
+      <h2>Оборудование</h2>
+      <div class="cp-tap-equipment">
+        {{#each equipment}}
+          <div class="cp-tap-socket" data-tap-drop="{{location}}" role="group" aria-label="{{label}}">
+            <h3>{{label}}</h3>
+            {{#if item}}
+              {{> cpTapCard item=item editable=@root.editable}}
+            {{else}}
+              <span class="cp-tap-empty">{{> cpTapGlyph icon}} Свободный слот</span>
+            {{/if}}
+          </div>
+        {{/each}}
+      </div>
+    </section>
+    <section class="cp-tap-panel cp-tap-memory" aria-label="Память TAP">
+      <div class="cp-tap-tabs" role="group" aria-label="Раздел памяти">
+        <button type="button" data-action="selectTapTab" data-tab="core" aria-pressed="{{isCore}}">{{> cpTapGlyph glyphs.core}} Ядро</button>
+        <button type="button" data-action="selectTapTab" data-tab="storage" aria-pressed="{{#if isCore}}false{{else}}true{{/if}}">{{> cpTapGlyph glyphs.storage}} Хранилище</button>
+      </div>
+      {{#if isCore}}
+        <div class="cp-tap-bank" data-tap-drop="core" aria-label="Ядро TAP" role="region">
+          {{#if hasTap}}
+            <p class="cp-tap-capacity">Свободно {{free}} AMS</p>
+            {{#if capacity}}
+              <div class="cp-tap-cells" role="meter" aria-label="Занято памяти AMS" aria-valuemin="0"
+                aria-valuemax="{{capacity}}" aria-valuenow="{{used}}" aria-valuetext="{{memoryText}}" style="--cp-ams-columns:{{columns}}">
+                {{#each cells}}
+                  <span aria-hidden="true" data-ams-state="{{state}}" title="{{label}}">{{> cpTapGlyph icon}}</span>
+                {{/each}}
+              </div>
+            {{/if}}
+          {{/if}}
+          {{#each core}}
+            {{> cpTapCard item=this editable=@root.editable}}
+          {{else}}
+            <p class="cp-tap-empty">{{#if hasTap}}Загруженных программ пока нет.{{else}}Установи TAP, чтобы загрузить программы.{{/if}}</p>
+          {{/each}}
+        </div>
+      {{else}}
+        <div class="cp-tap-bank" data-tap-drop="storage" aria-label="Хранилище TAP" role="region">
+          {{#each storage}}
+            {{> cpTapCard item=this editable=@root.editable}}
+          {{else}}
+            <p class="cp-tap-empty">Подписки, сервисы и бытовой софт.</p>
+          {{/each}}
+        </div>
+      {{/if}}
+    </section>
+    <section class="cp-tap-panel" aria-label="Инвентарь TAP" data-tap-drop="inventory">
+      <h2>Инвентарь</h2>
+      <div class="cp-tap-inventory">
+        {{#each available}}
+          {{> cpTapCard item=this editable=@root.editable}}
+        {{else}}
+          <p class="cp-tap-empty">Нет доступных предметов TAP.</p>
+        {{/each}}
+        {{#if recovery}}
+          <h3>Требуют снятия</h3>
+          {{#each recovery}}{{> cpTapCard item=this editable=@root.editable}}{{/each}}
+        {{/if}}
+      </div>
+    </section>
+  </div>
+  <footer class="cp-tap-footer">
+    <p role="status" data-tap-status class="{{#if status.error}}cp-tap-error{{/if}}">
+      {{#if status}}{{status.message}}{{else}}{{#unless editable}}Только просмотр.{{/unless}}{{/if}}
+    </p>
+    <div class="cp-tap-actions">
+      <button type="button" data-action="tapAttack" {{#unless editable}}disabled{{/unless}}>{{> cpTapGlyph glyphs.attack}} Атака</button>
+      <button type="button" data-action="tapDefense">{{> cpTapGlyph glyphs.defense}} Защита</button>
+      <button type="button" class="cp-tap-primary" data-action="beginHack">{{> cpTapGlyph glyphs.breach}} <span data-tap-hack-label>{{hackLabel}}</span></button>
+    </div>
+  </footer>
+</section>

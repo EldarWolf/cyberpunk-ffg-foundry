@@ -29,11 +29,11 @@ test("an observer sees the saved build and has no apply or setup actions", async
   actor.items.set(weapon.id, weapon);
   const draft = new WorkbenchDraft(weapon);
   draft.selections.muzzle = "";
-  const view = draft.view({ editable: false, inline: true });
-  assert.equal(view.slots[0].choices.find(choice => choice.selected).value, "installed");
+  const view = draft.view({ editable: false });
+  assert.equal(view.parts[0].name, "Suppressor");
   assert.equal(view.profiles[0].damage, 7);
-  assert.equal(view.used, 1);
-  assert.equal(view.disabled, true);
+  assert.equal(view.budget.used, 1);
+  assert.equal(view.fitting, false);
   assert.equal(view.canApply || view.canSetup || view.canMakeFixtures, false);
   await workbenchActions.applyWorkbench.call({ workbenchDraft: draft, canEditWorkbench: false });
   assert.deepEqual(state.workbench.installed, [installed]);

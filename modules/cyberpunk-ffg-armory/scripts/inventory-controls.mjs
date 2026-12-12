@@ -4,15 +4,16 @@ import { openAmmoEditor } from "./ammo-dialogs.mjs";
 import { augmentData } from "./augment-state.mjs";
 import { attachment } from "./attachments.mjs";
 import { consumable, saveConsumable, useConsumable } from "./consumables.mjs";
-import { primaryLoadout, setPrimaryCapacity, setPrimaryCost, suitableSlots } from "./equipment.mjs";
-import { escapeHtml, openGridEditor, promptForm } from "./grid-editor.mjs";
+import { equipItem, primaryLoadout, readyWeapon, setPrimaryCapacity, setPrimaryCost, slotOf, suitableSlots } from "./equipment.mjs";
+import { askForRecipient, escapeHtml, itemRecipients, openGridEditor, promptForm } from "./grid-editor.mjs";
 import { importItem, importLibrary, listSources, planLibraryImport, previewIntake } from "./intake.mjs";
-import { moveItem, physical, saveContainer } from "./inventory.mjs";
+import { canAuthorContainer, canEditGeometry, moveItem, physical, placementFor, requireInventoryAccess, saveContainer, setContainerOpen, snapshot } from "./inventory.mjs";
 import { openProfileEditor, openQualityEditor } from "./profile-authoring.mjs";
 import { mergeStacks, splitStack, stackOf } from "./stacks.mjs";
-import { platformState } from "./profiles.mjs";
-import { openMoveDialog } from "./inventory-move.mjs";
-import { openAttachmentEditor } from "./workbench.mjs";
+import { platformState, weaponState } from "./profiles.mjs";
+import { confirmDrop, openMoveDialog, previewMove, submitMove } from "./inventory-move.mjs";
+import { openAttachmentEditor, openWeaponSetup } from "./workbench.mjs";
+import { canAuthorItem } from "./item-authority.mjs";
 
 const option = (value, label, selected = false) =>
   `<option value="${escapeHtml(value)}" ${selected ? "selected" : ""}>${escapeHtml(label)}</option>`;
@@ -36,7 +37,7 @@ export function configurePrimary(actor) {
   "Сохранить", values => setPrimaryCapacity(actor, [Number(values.get("bonus"))]));
 }
 
-function configurePrimaryItem(item) {
+export function configurePrimaryItem(item) {
   const cost = physical(item).primaryCost;
   const choices = [option("", "По профилю или данным CM", cost == null), ...[1, 2].map(value =>
     option(value, String(value), cost === value))];
@@ -74,32 +75,71 @@ export function openConsumable(item, attack) {
     "Применить", () => useConsumable(item, { mode: use.mode, expected, id }));
 }
 
-export function openItemActions(item, openWorkbench, attack, openWorkshop, openContainer) {
+export function itemActionChoices(item, { openWorkbench, attack, openWorkshop, openContainer, restoreFocus, inventory = false }) {
   const data = physical(item);
   const box = containerData(data);
   const use = consumable(item);
   const stack = stackOf(item);
-  const canAuthor = game.user.isGM && !box && !augmentData(item);
+  const canAuthor = canAuthorItem(item, game.user) && !box && !augmentData(item);
+  const author = (category, fallback) => () => openWorkshop ? openWorkshop(item, item.sheet, { category }) : fallback();
+  if (inventory && (!item.isOwner || !item.actor?.isOwner || !item.actor.items.has(item.id))) return [];
+  const current = inventory ? snapshot(item.actor) : undefined;
+  if (current) {
+    try { requireInventoryAccess(item, current); } catch { return []; }
+  }
+  const turn = data.placement && { ...data.placement, kind: "grid", rotated: !data.placement.rotated };
+  let canTurn = Boolean(turn);
+  if (inventory && turn) {
+    try {
+      placementFor(item, current, turn);
+      canTurn = Boolean(data.w !== data.h || data.mask);
+    } catch { canTurn = false; }
+  }
   const choices = [
-    ...(item.actor ? [[ "Переместить", () => openMoveDialog(item) ]] : []),
+    ...(item.actor ? [[ "Переместить", () => openMoveDialog(item, { close: restoreFocus }) ]] : []),
     ...(item.actor && openContainer && box ? [[ "Открыть контейнер", () => openContainer(item) ]] : []),
-    ...(item.actor ? [[ "Размер сетки", () => openGridEditor(item) ]] : []),
-    ...(data.placement ? [[ "Повернуть в сетке", () => moveItem(item, item.actor,
-      { ...data.placement, kind: "grid", rotated: !data.placement.rotated }) ]] : []),
-    ...(canAuthor && item.type === "gear" && !attachment(item) ? [[ "Настроить патроны", () => openAmmoEditor(item) ]] : []),
+    ...(canEditGeometry(item, game.user) ? [[ "Сетка и маски клеток", () => openGridEditor(item) ]] : []),
+    ...(canTurn ? [[ "Повернуть в сетке", () => moveItem(item, item.actor, turn) ]] : []),
+    ...(canAuthor && item.type === "gear" && !attachment(item) ? [[ "Настроить патроны", author("ammo", () => openAmmoEditor(item)) ]] : []),
     ...(canAuthor && ["gear", "itemattachment"].includes(item.type) && !ammunition(item)
-      ? [[ "Настроить обвес", () => openAttachmentEditor(item) ]] : []),
+      ? [[ "Настроить обвес", author("attachment", () => openAttachmentEditor(item)) ]] : []),
     ...(game.user.isGM && suitableSlots(item).includes("primary") ? [[ "Настроить цену Primary", () => configurePrimaryItem(item) ]] : []),
     ...(item.actor && stack ? [[ "Разделить или объединить стопку", () => openStack(item, stack) ]] : []),
     ...(item.actor && use ? [[ "Использовать", () => openConsumable(item, attack) ]] : []),
-    ...(item.actor && platformState(item) ? [[ "Верстак", () => openWorkbench(item) ]] : []),
-    ...(game.user.isGM ? (openWorkshop ? [[ "Мастерская", () => openWorkshop(item) ]]
+    ...(item.actor && platformState(item) ? [[ "Модификация", () => openWorkbench(item, { restoreFocus }) ]] : []),
+    ...(canAuthorItem(item, game.user) ? (openWorkshop ? [[ "Мастерская", () => openWorkshop(item) ]]
       : [[ "Профили и качества", () => openProfileEditor(item) ]]) : []),
     ...(game.user.isGM && platformState(item) ? [[ "Редактор качеств", () => openQualityEditor(item) ]] : []),
-    ...(game.user.isGM && item.type === "gear" && !box?.frame ? [[ "Настроить контейнер", () => openContainerEditor(item) ]] : []),
-    ...(game.user.isGM && ["gear", "weapon"].includes(item.type) && !box
-      ? [[ "Настроить расходник", () => configureConsumable(item, use) ]] : []),
+    ...(canAuthorItem(item, game.user) && ["weapon", "armour"].includes(item.type) && !item.actor
+      ? [[ "Параметры платформы", () => openWeaponSetup(item) ]] : []),
+    ...(canAuthorContainer(item, game.user) ? [[ "Настроить контейнер", author("container", () => openContainerEditor(item)) ]] : []),
+    ...(canAuthor && ["gear", "weapon"].includes(item.type)
+      ? [[ "Настроить расходник", author("consumable", () => configureConsumable(item, use)) ]] : []),
   ];
+  if (!inventory) return choices;
+  const slot = slotOf(item);
+  const primary = primaryLoadout(item.actor);
+  const profiles = use ? [] : weaponState(item)?.profiles ?? [];
+  const equipment = [];
+  if (primary.items.includes(item) && primary.main !== item) equipment.push(["Подготовить", () => readyWeapon(item)]);
+  if (slot) equipment.push(["Снять", () => equipItem(item, null)]);
+  if (data.backpack && !slot && !data.worn) equipment.push(["Надеть рюкзак", () => {
+    const destination = { kind: "slot", slot: "backpack" };
+    const plan = previewMove(item, item.actor, destination);
+    return confirmDrop(plan, () => submitMove(item, item.actor, destination, plan.expected));
+  }]);
+  if (data.container?.accessTier === "closed") {
+    equipment.push([data.container.open ? "Закрыть крышку" : "Открыть крышку", () => setContainerOpen(item, !data.container.open)]);
+  }
+  if (box && itemRecipients(item).length) equipment.push(["Передать контейнер", () => askForRecipient(item)]);
+  const attacks = profiles.map(profile => [
+    `Атака · ${profile.label}`, () => attack(item, { route: "panel", profileId: profile.id }),
+  ]);
+  return [choices[0], ...equipment, ...attacks, ...choices.slice(1)];
+}
+
+export function openItemActions(item, openWorkbench, attack, openWorkshop, openContainer) {
+  const choices = itemActionChoices(item, { openWorkbench, attack, openWorkshop, openContainer });
   if (!choices.length) return;
   return promptForm(item.name, `<label>Действие <select name="action">${choices.map(([label], index) => option(index, label)).join("")}</select></label>`,
     "Открыть", values => choices[Number(values.get("action"))]?.[1]());

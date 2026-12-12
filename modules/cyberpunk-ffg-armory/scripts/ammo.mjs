@@ -1,5 +1,6 @@
 import { physical, requireInventoryAccess, snapshot, writeInventory } from "./inventory.mjs";
-import { ammoSnapshot, backpackDespair, backpackRule, backpackSeconds, loadedSources, sameAmmunition } from "./ammo-reserve.mjs";
+import { ammoSnapshot, backpackDespair, backpackRule, backpackSeconds, loadedSources, matchesOutOfAmmo,
+  sameAmmunition } from "./ammo-reserve.mjs";
 import { accessToSurface, containerData } from "./containers.mjs";
 import { canPlace, footprint } from "./grid.mjs";
 import { augmentData } from "./augment-state.mjs";
@@ -8,6 +9,7 @@ import { qualityProjection, qualityProjectionPath } from "./native-projection.mj
 import { validAmmoDefinition } from "./schema.mjs";
 import { qualityList } from "./qualities.mjs";
 import { equipmentReady } from "./equipment.mjs";
+import { canAuthorItem } from "./item-authority.mjs";
 
 const weaponPath = `flags.${moduleId}.weapon`;
 const quantityPath = "system.quantity.value";
@@ -83,7 +85,7 @@ function returnReserve(actor, state, previous, quantities) {
     const position = source.sourceActorUuid === actor.uuid ? source.placement : null;
     const surface = state.bySurface.get(position?.surface);
     if (surface && accessToSurface(state, surface).allowed) {
-      const expected = footprint({ w: size.w ?? 1, h: size.h ?? 1 }, position.rotated);
+      const expected = footprint({ w: 1, h: 1, ...size }, position.rotated);
       const positions = [position, ...Array.from({ length: surface.w * surface.h }, (_, index) =>
         ({ ...position, x: index % surface.w, y: Math.floor(index / surface.w) }))]
         .sort((a, b) => Math.abs(a.x - position.x) + Math.abs(a.y - position.y)
@@ -140,7 +142,7 @@ export function planReload(weapon, state, source, { time = 0, loadId } = {}) {
     missing -= used;
     quantities.set(item.id, available - used);
     debited.push(item.id);
-    const { w, h, placement } = physical(item);
+    const { w, h, mask, placement } = physical(item);
     const earlier = sources.get(item.id);
     let data;
     if (backpack && available === used) {
@@ -154,7 +156,7 @@ export function planReload(weapon, state, source, { time = 0, loadId } = {}) {
     }
     sources.set(item.id, {
       sourceId: item.id, sourceActorUuid: actor.uuid, rounds: (earlier?.rounds ?? 0) + used,
-      size: { w, h }, placement: earlier?.placement ?? placement, label: item.name, img: item.img,
+      size: { w, h, ...(mask ? { mask } : {}) }, placement: earlier?.placement ?? placement, label: item.name, img: item.img,
       ...(data ? { data } : {}),
     });
   }
@@ -165,6 +167,7 @@ export function planReload(weapon, state, source, { time = 0, loadId } = {}) {
     ...ammoSnapshot(definition), label: firstSource.label, img: firstSource.img, size: firstSource.size,
     sourceId: firstSource.sourceId, sourceActorUuid: firstSource.sourceActorUuid,
     rounds: backpack ? capacity : capacity - missing, sources: [...sources.values()],
+    ...(loadId ? { loadId } : {}),
     ...(backpack ? { backpack: { id: loadId, fresh: true, readyAt: time + backpackSeconds } } : {}),
   };
   const updates = Array.from(new Set([...debited, ...quantities.keys()])).filter(id => quantities.has(id))
@@ -230,6 +233,22 @@ export function setAmmoState(weapon, profileId, status, { messageId } = {}) {
   });
 }
 
+export function spendOutOfAmmo(messageId) {
+  if (!game.user.isGM) throw new Error("Исчерпание заряда доступно ведущему.");
+  return writeInventory(async () => {
+    const message = game.messages.get(messageId);
+    const result = message?.isContentVisible && message.getFlag(moduleId, "result");
+    const weapon = result?.itemUuid && await foundry.utils.fromUuid(result.itemUuid);
+    const state = weaponState(weapon);
+    const profile = state?.profiles.find(entry => entry.id === result.profileId);
+    if (!weapon?.isOwner || !weapon.actor?.items.has(weapon.id) || !matchesOutOfAmmo(weapon, profile, result)) {
+      throw new Error("Этот заряд уже исчерпан или заменён.");
+    }
+    const next = replaceProfile(state, { ...profile, loaded: null, ammoState: "depleted" });
+    return weapon.update({ [weaponPath]: next, [qualityProjectionPath]: qualityProjection(weapon, next, { ready: equipmentReady(weapon) }) });
+  });
+}
+
 export function unloadWeapon(weapon, profileId) {
   return writeInventory(async () => {
     const actor = weapon?.actor;
@@ -247,16 +266,16 @@ export function unloadWeapon(weapon, profileId) {
   });
 }
 
-function familyKey(value) {
+export function familyKey(value) {
   const family = String(value).trim().toLowerCase();
   if (!family || family.length > 40) throw new Error("Семейство патронов должно содержать от 1 до 40 символов.");
   return family;
 }
 
-export function saveAmmoDefinition(item, family, bonus, { ammoKey, reloadUnits, addQualities, removeQualities } = {}) {
-  return writeInventory(async () => {
-    if (!game.user.isGM || !item.isOwner || item.type !== "gear" || physical(item).backpack
-      || item.getFlag(moduleId, "attachment")?.slot || augmentData(item)) {
+export function planAmmoDefinition(item, family, bonus, { ammoKey, reloadUnits, addQualities, removeQualities, replacing = [] } = {}) {
+    if (!canAuthorItem(item, game.user) || item.type !== "gear" || physical(item).backpack
+      || (physical(item).container && !replacing.includes("container"))
+      || (item.getFlag(moduleId, "attachment")?.slot && !replacing.includes("attachment")) || augmentData(item)) {
       throw new Error("Настройка патронов доступна ведущему для предметов снаряжения.");
     }
     const damageBonus = Number(bonus);
@@ -268,16 +287,19 @@ export function saveAmmoDefinition(item, family, bonus, { ammoKey, reloadUnits, 
     const before = ammunition(item);
     const effects = { ...before?.effects, ...(addQualities ? { addQualities: qualityList(addQualities) } : {}),
       ...(removeQualities ? { removeQualities: qualityList(removeQualities) } : {}) };
-    await item.setFlag(moduleId, "ammo", { ...before, family: familyKey(family), damageBonus,
+    return { ...before, family: familyKey(family), damageBonus,
       ...(ammoKey ? { ammoKey: familyKey(ammoKey) } : {}), ...(units > 1 ? { reloadUnits: units } : { reloadUnits: 1 }),
       ...(Object.keys(effects).length ? { effects } : {}),
-    });
-  });
+    };
+}
+
+export function saveAmmoDefinition(item, family, bonus, options) {
+  return writeInventory(() => item.setFlag(moduleId, "ammo", planAmmoDefinition(item, family, bonus, options)));
 }
 
 export function saveMagazine(weapon, profileId, family, capacity, tracking = "perShot", backpack = false) {
   return writeInventory(async () => {
-    if (!game.user.isGM || !weapon.isOwner) throw new Error("Настройка профиля доступна ведущему.");
+    if (!canAuthorItem(weapon, game.user)) throw new Error("Настройка профиля доступна ведущему.");
     const state = weaponState(weapon);
     const profile = state?.profiles.find(entry => entry.id === profileId);
     if (!profile) throw new Error("Профиль уже недоступен.");

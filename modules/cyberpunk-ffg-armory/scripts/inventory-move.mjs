@@ -1,5 +1,5 @@
-import { cellAt, displayTrack, footprint } from "./grid.mjs";
-import { equipItem, equipmentPlanKey, equipmentReturns, equipmentRows, planEquip, suitableSlots } from "./equipment.mjs";
+import { cellAt, displayTrack, footprint, maskStyle } from "./grid.mjs";
+import { equipItem, equipmentPlanKey, equipmentReturns, equipmentRows, planEquip, primaryCost, primaryLoadout, suitableSlots } from "./equipment.mjs";
 import { moveItem, physical, placementFor, requireInventoryAccess, snapshot } from "./inventory.mjs";
 import { escapeHtml, promptForm } from "./grid-editor.mjs";
 
@@ -16,7 +16,7 @@ export function showDrop(zone, destination, size, error, message) {
     const box = { ...destination, ...footprint(size, destination.rotated) };
     const marker = document.createElement("span");
     marker.className = `cp-placement-preview ${feedback}`;
-    marker.style.cssText = displayTrack(box);
+    marker.style.cssText = `${displayTrack(box)};${maskStyle(box)}`;
     if (box.x >= 0 && box.y >= 0 && box.x + box.w <= Number(zone.dataset.columns)
       && box.y + box.h <= Number(zone.dataset.rows)) {
       zone.append(marker);
@@ -67,13 +67,14 @@ export function submitMove(item, actor, destination, expected) {
     : moveItem(item, actor, destination);
 }
 
-export function openMoveDialog(item) {
+export function openMoveDialog(item, { close } = {}) {
   const actor = item.actor;
   const state = snapshot(actor);
   const data = physical(item);
   const allowed = suitableSlots(item);
-  const slots = equipmentRows(actor).filter(({ id }) => allowed.includes(id)
-    || (id.startsWith("primary-") && allowed.includes("primary")));
+  const bothHands = primaryCost(primaryLoadout(actor).main) === 2;
+  const slots = equipmentRows(actor).filter(({ id }) => (!bothHands || id !== "offhand")
+    && (allowed.includes(id) || id.startsWith("primary-") && allowed.includes("primary")));
   const destinations = [{ label: "Вне сетки", kind: "loose" },
     ...slots.map(({ id, label }) => ({ label, kind: "slot", slot: id })),
     ...(allowed.includes("primary") ? [{ label: "Добавить в Primary", kind: "slot", slot: "primary", append: true }] : []),
@@ -101,6 +102,7 @@ export function openMoveDialog(item) {
     if (!preview) throw new Error("Выбери доступное место.");
     return submitMove(item, actor, target, preview.expected);
   }, {
+    close,
     render: (_event, dialog) => {
       const wrapper = dialog.element.querySelector(".cp-move-fields");
       const form = wrapper.closest("form");

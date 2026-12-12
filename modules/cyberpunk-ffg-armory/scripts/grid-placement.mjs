@@ -1,4 +1,5 @@
 import { moveItemNow, setGridPlacementRoute, writeInventory } from "./inventory.mjs";
+import { applyBuildLocal, setAttachmentBuildRoute } from "./attachments.mjs";
 import { equipItemLocal, selectEquipmentProfileLocal, setEquipmentRoute } from "./equipment.mjs";
 import { importItemLocal, setIntakeEquipmentRoute } from "./intake.mjs";
 import { moduleId } from "./profiles.mjs";
@@ -19,6 +20,15 @@ function validRequest(request) {
   if (request.kind === "intake") return validSlot(request.slot) && validExpected(request.expected)
     && typeof request.sourceUuid === "string" && /^(?:Item\.|Compendium\.)[\w.-]{1,150}$/.test(request.sourceUuid);
   if (request.kind === "profile") return /^[a-z0-9-]{1,160}$/i.test(request.profileId ?? "");
+  if (request.kind === "build") {
+    const { selections, original, returns, placement } = request;
+    return typeof original === "string" && original.length > 0
+      && selections && typeof selections === "object" && !Array.isArray(selections)
+      && Object.entries(selections).every(([slot, id]) => validSlot(slot)
+        && (id === "" || id === "installed" || /^[a-zA-Z0-9]{16}$/.test(id ?? "")))
+      && (returns === undefined || Array.isArray(returns))
+      && (placement === undefined || placement && typeof placement === "object");
+  }
   return typeof request.surface === "string"
     && request.surface.length > 0 && request.surface.length <= 160
     && Number.isSafeInteger(request.x) && Number.isSafeInteger(request.y) && typeof request.rotated === "boolean";
@@ -41,6 +51,9 @@ export async function placeAsUser(user, actor, request) {
       expected: request.expected });
   }
   if (request.kind === "profile") return selectEquipmentProfileLocal(item, request.profileId);
+  if (request.kind === "build") {
+    return applyBuildLocal(item, request.selections, request.original, request.returns, request.placement, user);
+  }
   return writeInventory(() => {
     const { surface, x, y, rotated } = request;
     return moveItemNow(item, actor, { kind: "grid", surface, x, y, rotated });
@@ -91,7 +104,8 @@ export function registerGridPlacement() {
     });
     try {
       message = await ChatMessage.create({
-        content: "Перемещение предмета", whisper: [gm.id], flags: { [moduleId]: { [requestKey]: request } },
+        content: fields.kind === "build" ? "Изменение сборки" : "Перемещение предмета",
+        whisper: [gm.id], flags: { [moduleId]: { [requestKey]: request } },
       });
       if (!message) throw new Error("Foundry отклонил запрос перемещения.");
       const response = await reply;
@@ -124,4 +138,7 @@ export function registerGridPlacement() {
   setIntakeEquipmentRoute((item, actor, options) => relay(actor, {
     kind: "intake", sourceUuid: item?.uuid, itemId: options.id, slot: options.destination.slot, expected: options.expected,
   }, () => importItemLocal(game.user, item, actor, options)));
+  setAttachmentBuildRoute((item, selections, original, returns, placement) => relayExisting(item, item.actor, {
+    kind: "build", selections, original, returns, placement,
+  }, () => applyBuildLocal(item, selections, original, returns, placement)));
 }

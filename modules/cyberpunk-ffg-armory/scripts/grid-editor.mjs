@@ -1,4 +1,5 @@
-import { editPhysical, moveItem, physical } from "./inventory.mjs";
+import { basePhysical, canEditGeometry, editPhysical, geometryKey, moveItem } from "./inventory.mjs";
+import { gridGeometry, maskCells } from "./grid.mjs";
 
 export function escapeHtml(value) {
   const span = document.createElement("span");
@@ -15,9 +16,42 @@ export async function submitInventoryChange(operation) {
   }
 }
 
-export function promptForm(title, content, label, submit, { render } = {}) {
+export function promptForm(title, content, label, submit, { render, close, keepOnError = false } = {}) {
+  if (keepOnError) {
+    const editor = new foundry.applications.api.DialogV2({
+      window: { title }, close,
+      content: `${content}<p data-cp-form-error role="alert" hidden></p>`,
+      buttons: [{ action: "save", label, default: true }, { action: "cancel", label: "Отмена" }],
+      submit: async () => {},
+      render(event, dialog) {
+        render?.(event, dialog);
+        const form = dialog.element.querySelector("form");
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (event.submitter?.dataset.action === "cancel") return dialog.close();
+          const error = form.querySelector("[data-cp-form-error]");
+          const values = new FormData(form);
+          const focus = [...form.elements].find(element => element.name && element.tagName === "TEXTAREA");
+          const controls = [...form.querySelectorAll("button[type=submit]")];
+          controls.forEach(button => { button.disabled = true; });
+          try {
+            await submit(values);
+            await dialog.close();
+          } catch (problem) {
+            error.hidden = false;
+            error.textContent = problem.message;
+            focus?.focus();
+          } finally {
+            controls.forEach(button => { button.disabled = false; });
+          }
+        }, { capture: true });
+      },
+    });
+    return editor.render({ force: true });
+  }
   return foundry.applications.api.DialogV2.wait({
-    window: { title }, content, rejectClose: false, ...(render ? { render } : {}),
+    window: { title }, content, rejectClose: false, render, close,
     buttons: [
       { action: "save", label, default: true, callback: (_event, button) =>
         submitInventoryChange(() => submit(new FormData(button.form))) },
@@ -26,48 +60,121 @@ export function promptForm(title, content, label, submit, { render } = {}) {
   });
 }
 
-export async function openGridEditor(item) {
-  const data = physical(item);
-  const number = (label, name, value) => `<label>${label}<input type="number" name="${name}" min="1" max="16" step="1" value="${value}" required></label>`;
-  await foundry.applications.api.DialogV2.wait({
+function maskEditor(label, geometry) {
+  return `<fieldset class="cp-mask-editor">
+    <legend>${escapeHtml(label)}</legend>
+    <div class="cp-mask-dimensions">
+      <label>Ширина <input type="number" data-axis="w" min="1" max="16" step="1" value="${geometry.w}" required></label>
+      <label>Высота <input type="number" data-axis="h" min="1" max="16" step="1" value="${geometry.h}" required></label>
+    </div>
+    <div class="cp-grid-scroll"><div class="cp-mask-cells" role="group" aria-label="${escapeHtml(label)} · клетки"></div></div>
+    <p class="cp-mask-count" aria-live="polite"></p>
+  </fieldset>`;
+}
+
+function bindMaskEditor(field, geometry) {
+  const holes = new Set(maskCells(geometry, "0").map(({ x, y }) => `${x},${y}`));
+  const cells = field.querySelector(".cp-mask-cells");
+  const count = field.querySelector(".cp-mask-count");
+  const dimensions = () => gridGeometry(Object.fromEntries(Array.from(field.querySelectorAll("[data-axis]"),
+    input => [input.dataset.axis, input.value])));
+  function setCell(button, active) {
+    button.setAttribute("aria-pressed", String(active));
+    button.textContent = active ? "■" : "×";
+  }
+  function refreshCount() {
+    const active = cells.querySelectorAll('[aria-pressed="true"]').length;
+    count.textContent = `Активные клетки: ${active} из ${cells.childElementCount}`;
+  }
+  function draw() {
+    cells.replaceChildren();
+    let size;
+    try { size = dimensions(); } catch { count.textContent = "Введи ширину и высоту от 1 до 16."; return; }
+    cells.style.setProperty("--grid-w", size.w);
+    for (let y = 0; y < size.h; y++) {
+      for (let x = 0; x < size.w; x++) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.cell = `${x},${y}`;
+        button.setAttribute("aria-label", `Строка ${y + 1}, столбец ${x + 1}`);
+        setCell(button, !holes.has(button.dataset.cell));
+        cells.append(button);
+      }
+    }
+    refreshCount();
+  }
+  cells.addEventListener("click", event => {
+    const button = event.target.closest("[data-cell]");
+    if (!button) return;
+    const { cell } = button.dataset;
+    if (!holes.delete(cell)) holes.add(cell);
+    setCell(button, !holes.has(cell));
+    refreshCount();
+  });
+  field.addEventListener("input", event => { if (event.target.dataset.axis) draw(); });
+  draw();
+  return () => {
+    const { w, h } = dimensions();
+    const mask = Array.from({ length: h }, (_, y) =>
+      Array.from({ length: w }, (_value, x) => holes.has(`${x},${y}`) ? "0" : "1").join(""));
+    return gridGeometry({ w, h, mask });
+  };
+}
+
+export function openGridEditor(item) {
+  if (!canEditGeometry(item, game.user)) return;
+  const data = basePhysical(item);
+  const sections = game.user.isGM ? data.container?.sections ?? [] : [];
+  const bag = data.backpack ?? { w: 5, h: 4 };
+  const sectionsHtml = sections.map((section, index) => maskEditor(section.label || `Секция ${index + 1}`, section)).join("");
+  return foundry.applications.api.DialogV2.wait({
     window: { title: `Редактор сетки · ${item.name}` },
+    position: { width: 520 },
     rejectClose: false,
-    content: `<fieldset class="cp-grid-editor">
-      <legend>Размер предмета</legend>
-      ${number("Ширина", "w", data.w)}${number("Высота", "h", data.h)}
-      <label class="cp-editor-check"><input type="checkbox" name="isBackpack" ${data.backpack ? "checked" : ""}> Рюкзак</label>
-      <div class="cp-backpack-editor" ${data.backpack ? "" : "hidden"}>
-        ${number("Ширина сетки", "bagW", data.backpack?.w ?? 5)}${number("Высота сетки", "bagH", data.backpack?.h ?? 4)}
-      </div>
-      <div class="cp-grid-sample" aria-label="Предпросмотр размеров"></div>
-    </fieldset>`,
+    content: `<div class="cp-grid-editor">
+      <p>■ — активная клетка, × — выключенная. Нажми клетку мышью или клавишей пробела.</p>
+      ${maskEditor("След предмета", data)}
+      ${data.container ? sectionsHtml : `<label class="cp-editor-check"><input type="checkbox" name="isBackpack" ${data.backpack ? "checked" : ""}> Рюкзак</label>
+        <div class="cp-backpack-editor" ${data.backpack ? "" : "hidden"}>${maskEditor("Сетка рюкзака", bag)}</div>`}
+      <p class="cp-grid-editor-error" role="alert" hidden></p>
+      <button type="button" class="cp-grid-save">Сохранить сетку</button>
+    </div>`,
     render: (_event, dialog) => {
       const editor = dialog.element.querySelector(".cp-grid-editor");
-      const refresh = () => {
-        const bag = editor.querySelector('[name="isBackpack"]').checked;
-        editor.querySelector(".cp-backpack-editor").hidden = !bag;
-        const preview = editor.querySelector(".cp-grid-sample");
-        const value = name => Math.min(16, Math.max(1, Number(editor.querySelector(`[name="${name}"]`).value) || 1));
-        preview.style.setProperty("--grid-w", value(bag ? "bagW" : "w"));
-        preview.style.setProperty("--grid-h", value(bag ? "bagH" : "h"));
-      };
-      editor.addEventListener("input", refresh);
-      refresh();
+      const editors = [data, ...(data.container ? sections : [bag])];
+      const [size, ...storage] = Array.from(editor.querySelectorAll(".cp-mask-editor"),
+        (field, index) => bindMaskEditor(field, editors[index]));
+      const check = editor.querySelector('[name="isBackpack"]');
+      check?.addEventListener("change", () => { editor.querySelector(".cp-backpack-editor").hidden = !check.checked; });
+      const save = editor.querySelector(".cp-grid-save");
+      const error = editor.querySelector(".cp-grid-editor-error");
+      save.addEventListener("click", async () => {
+        error.hidden = true;
+        save.disabled = true;
+        try {
+          await editPhysical(item, size(), check?.checked ? storage[0]() : null, {
+            sections: sections.length ? storage.map(value => value()) : undefined, expected: geometryKey(data),
+          });
+          await dialog.close();
+        } catch (reason) {
+          error.textContent = reason.message;
+          error.hidden = false;
+        } finally {
+          save.disabled = false;
+        }
+      });
     },
-    buttons: [
-      { action: "save", label: "Сохранить", default: true, callback: (_event, button) => {
-        const values = new FormData(button.form);
-        return submitInventoryChange(() => editPhysical(item, { w: values.get("w"), h: values.get("h") }, values.has("isBackpack")
-          ? { w: values.get("bagW"), h: values.get("bagH") } : null));
-      } },
-      { action: "cancel", label: "Отмена" },
-    ],
+    buttons: [{ action: "cancel", label: "Отмена" }],
   });
 }
 
-export async function askForRecipient(item) {
-  const actors = game.actors.filter(actor => actor.isOwner && actor.uuid !== item.actor.uuid
+export function itemRecipients(item) {
+  return game.actors.filter(actor => actor.isOwner && actor.uuid !== item.actor.uuid
     && ["character", "rival", "nemesis", "minion"].includes(actor.type));
+}
+
+export async function askForRecipient(item) {
+  const actors = itemRecipients(item);
   if (!actors.length) throw new Error("Нет другого доступного персонажа.");
   const options = actors.map(actor => `<option value="${escapeHtml(actor.id)}">${escapeHtml(actor.name)}</option>`).join("");
   await foundry.applications.api.DialogV2.wait({

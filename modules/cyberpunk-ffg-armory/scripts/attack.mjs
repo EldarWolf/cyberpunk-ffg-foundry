@@ -5,8 +5,9 @@ import { consumable, planUse } from "./consumables.mjs";
 import { qualityEffects } from "./qualities.mjs";
 import { qualityProjection, qualityProjectionPath } from "./native-projection.mjs";
 import { augmentData } from "./augment-state.mjs";
-import { backpackPending } from "./ammo-reserve.mjs";
+import { backpackPending, limitedAttacks } from "./ammo-reserve.mjs";
 import { combatSources, equipmentReady } from "./equipment.mjs";
+import { collectRoll } from "./roller.mjs";
 
 const inFlight = new Set();
 const statePath = `flags.${moduleId}.weapon`;
@@ -63,9 +64,9 @@ function damageFromCharacteristic(actor, profile) {
   return Number(result[1].value);
 }
 
-async function buildPool(actor, item, profile, upgradeType, band) {
-  const skill = actor.system.skills?.[profile.skill];
-  const characteristic = actor.system.characteristics?.[skill?.characteristic];
+async function buildPool(actor, item, profile, upgradeType, band, source) {
+  const skill = source?.skill ?? actor.system.skills?.[profile.skill];
+  const characteristic = source?.characteristic ?? actor.system.characteristics?.[skill?.characteristic];
   if (!skill || !characteristic) throw new Error(`У ${actor.name} отсутствует навык ${profile.skill}.`);
 
   const path = foundry.utils.getRoute("systems/starwarsffg/modules/dice-pool-ffg.js");
@@ -91,16 +92,6 @@ async function buildPool(actor, item, profile, upgradeType, band) {
   if (ammo?.upgradeAbility > 0) pool.upgrade(ammo.upgradeAbility);
   if (ammo?.upgradeDifficulty > 0) pool.upgradeDifficulty(ammo.upgradeDifficulty);
   return { pool: new DicePoolFFG(await helpers.getModifiers(pool, item)), defense, qualities };
-}
-
-function cardHtml(item, shot, remaining, route, defense) {
-  const damage = shot.damage === null ? "Промах" : `Урон: ${shot.damage}`;
-  const rounds = remaining === null ? "" : `<p>Осталось боеприпасов: ${remaining}</p>`;
-  const attachments = shot.attachments?.length ? `<p>Обвесы: ${shot.attachments.map(html).join(", ")}</p>` : "";
-  return `<section class="cp-ffg-result" data-route="${html(route)}" data-defense="${defense}"><h3>${html(item.name)} · ${html(shot.label)}</h3>
-    <p>${html(shot.skill)}${shot.ammunition ? ` · ${html(shot.ammunition)}` : ""}</p>
-    <p><strong>${damage}</strong> · базовый урон ${shot.baseDamage} · успехи ${shot.successes} · крит ${shot.critical}</p>
-    ${attachments}${rounds}</section>`;
 }
 
 async function commitResult(item, current, next, message, attackId, consumption) {
@@ -136,7 +127,7 @@ async function commitResult(item, current, next, message, attackId, consumption)
   }
 }
 
-export async function attackWeapon(item, { route = "panel", upgradeType, profileId } = {}) {
+export async function attackWeapon(item, { route = "panel", upgradeType, profileId, control } = {}) {
   const initial = weaponState(item);
   if (!initial || !item.actor || !item.isOwner || inFlight.has(item.uuid)) return;
   const chooseProfile = state => profileId ? state.profiles.find(entry => entry.id === profileId) : activeProfile(state);
@@ -144,6 +135,7 @@ export async function attackWeapon(item, { route = "panel", upgradeType, profile
   if (!profile) return;
   inFlight.add(item.uuid);
   try {
+    if (control) await control.verify();
     if (augmentData(item) && !augmentData(item).installed) throw new Error("Сначала установи аугмент.");
     const magazine = magazineFor(initial, profile);
     if (backpackPending(profile.loaded, game.time.worldTime)) {
@@ -162,23 +154,29 @@ export async function attackWeapon(item, { route = "panel", upgradeType, profile
     const plannedQuantity = config?.mode === "attack" ? Number(item.system.quantity?.value) : null;
     if (plannedQuantity !== null && plannedQuantity < config.units) throw new Error("Расходник закончился.");
     const effective = effectiveProfile(profile, weaponVisual(item, initial).installed);
+    const limited = limitedAttacks(effective, magazine);
+    if (limited === 0) throw new Error("Достигнут лимит атак Limited Ammo. Перезаряди профиль.");
     const melee = /(melee|brawl|lightsaber)/i.test(profile.skill);
     const max = melee ? 0 : (ranges.findIndex(band => band.toLowerCase() === String(profile.range ?? "").toLowerCase()));
     const bands = ranges.slice(0, max === -1 ? ranges.length : max + 1);
     const defaultBand = bands[Math.min(2, bands.length - 1)];
-    const preview = await buildPool(item.actor, item, effective, upgradeType, defaultBand);
-    const selectedBand = await foundry.applications.api.DialogV2.confirm({
+    const selectedBand = bands.length === 1 ? defaultBand : await foundry.applications.api.DialogV2.confirm({
       window: { title: `Атака · ${item.name}` },
       content: `<p><strong>${html(profile.label)}</strong> · ${html(profile.skill)}</p>
-        <p>Пул на ${defaultBand}: ${html(preview.pool.renderDiceExpression())} · защита цели: ${preview.defense}</p>
         <label>Дистанция FFG <select name="range">${bands.map(band => `<option value="${band}" ${band === defaultBand ? "selected" : ""}>${band}</option>`).join("")}</select></label>`,
-      yes: { label: "Бросить", callback: (_event, button) => new FormData(button.form).get("range") ?? defaultBand },
+      yes: { label: "К пулу атаки", callback: (_event, button) => new FormData(button.form).get("range") ?? defaultBand },
       no: { label: "Отмена", callback: () => false },
       rejectClose: false,
     });
     if (!bands.includes(selectedBand)) return;
+    const preview = await buildPool(item.actor, item, effective, upgradeType, selectedBand, control?.source);
+    const draft = await collectRoll({ title: effective.label, pool: preview.pool,
+      subtitle: [item.name, effective.skill, selectedBand, control?.label, control?.source.manual].filter(Boolean).join(" · ") });
+    if (!draft?.pool) return;
 
     return await writeInventory(async () => {
+      if (control) await control.verify();
+      requireInventoryAccess(item);
       const current = weaponState(item);
       const selected = current && chooseProfile(current);
       if (backpackPending(selected?.loaded, game.time.worldTime)) throw new Error("Перезарядка Backpack ещё не закончена.");
@@ -188,22 +186,33 @@ export async function attackWeapon(item, { route = "panel", upgradeType, profile
         return;
       }
       const attackId = foundry.utils.randomID();
-      const { pool, defense, qualities } = await buildPool(item.actor, item, currentProfile, upgradeType, selectedBand);
+      const { defense, qualities } = preview;
       const consumption = plannedQuantity === null ? null
         : planUse(item, { mode: "attack", id: attackId, expected: plannedQuantity })[0].updates[0];
+      const pool = draft.pool;
       const roll = await new game.ffg.RollFFG(pool.renderDiceExpression(), {}, pool).evaluate();
+      if (control) await control.verify();
       const resolved = { ...effective, damage: effective.damage + damageFromCharacteristic(item.actor, effective)
         + qualities.damage, critical: Math.max(0, effective.critical + (effective.loaded?.effects?.crit ?? 0)) };
       const shot = { ...makeShot(resolved, roll.ffg), attachments: effective.attachmentNames,
-        qualities: effective.qualities, despair: roll.ffg.despair ?? 0, range: selectedBand,
+        qualities: effective.qualities, range: selectedBand,
+        despair: roll.ffg.despair ?? 0, threat: roll.ffg.threat ?? 0,
+        advantage: roll.ffg.advantage ?? 0, triumph: roll.ffg.triumph ?? 0,
         ...(profile.loaded?.backpack ? { backpackLoadId: profile.loaded.backpack.id } : {}) };
-      const next = spendShot(current, profile, attackId);
-      const remaining = chooseProfile(next).loaded?.rounds ?? null;
+      const loadId = selected.loaded?.loadId ?? (magazine && !melee && !selected.loaded?.backpack ? attackId : undefined);
+      const next = spendShot(current, selected, attackId, { loadId, countLimited: limited !== null });
+      const fired = chooseProfile(next);
+      const remaining = fired.loaded?.rounds ?? null;
+      const limitedRemaining = limited === null ? null : limited - 1;
       const chat = await roll.toMessage({
-        speaker: ChatMessage.getSpeaker({ actor: item.actor, token: item.actor.token }),
-        content: cardHtml(item, shot, remaining, route, defense),
-        flags: { [moduleId]: { result: { ...shot, attackId, itemUuid: item.uuid, route, defense, remaining } } },
-      }, { create: false });
+        speaker: control?.speaker
+          ?? ChatMessage.getSpeaker({ actor: control?.rigger ?? item.actor, token: (control?.rigger ?? item.actor).token }),
+        flags: { [moduleId]: {
+          rollCard: { title: shot.label, itemName: item.name, source: "profile", ...control?.card },
+          result: { ...shot, attackId, itemUuid: item.uuid, route, defense, remaining,
+            limitedRemaining, ...(fired.loaded?.loadId ? { loadId: fired.loaded.loadId } : {}) },
+        } },
+      }, { create: false, rollMode: draft.rollMode });
       return commitResult(item, current, next, chat.toObject(), attackId, consumption);
     });
   } catch (error) {

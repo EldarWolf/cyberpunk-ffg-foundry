@@ -1,19 +1,22 @@
 import { accessToSurface, containerData } from "./containers.mjs";
 import { augmentData, externalInstalledImplants } from "./augment-state.mjs";
-import { physical, physicalItem, requireInventoryAccess, snapshot, writeInventory } from "./inventory.mjs";
+import { basePhysical, physical, physicalItem, requireInventoryAccess, snapshot, writeInventory } from "./inventory.mjs";
 import { moduleId, platformState, selectProfile, weaponState } from "./profiles.mjs";
 import { qualityProjection, qualityProjectionPath } from "./native-projection.mjs";
 
 export const equipmentSlots = Object.freeze([
   { id: "primary", label: "Основная рука" }, { id: "offhand", label: "Вторая рука" },
   { id: "holster", label: "Вторичное оружие" }, { id: "melee", label: "Малое оружие ближнего боя" },
-  { id: "head", label: "Голова" }, { id: "armour", label: "Корпус" },
+  { id: "head", label: "Голова" }, { id: "face", label: "Лицо" },
+  { id: "underlay", label: "Поддоспешник" }, { id: "armour", label: "Корпус" },
   { id: "rig", label: "Разгрузка" }, { id: "backpack", label: "Спина" },
-  { id: "belt", label: "Пояс" }, { id: "accessory1", label: "Аксессуар I" }, { id: "accessory2", label: "Аксессуар II" },
 ]);
+
+export const retiredEquipmentSlots = Object.freeze(["belt", "accessory1", "accessory2"]);
 
 const path = `flags.${moduleId}.inventory`;
 const equipped = "system.equippable.equipped";
+const clothingSlots = ["face", "underlay"];
 const aliases = { body: "armour", back: "backpack", loadBearingGear: "rig", meleeSlot: "melee",
   weaponSlot1: "primary", weaponSlot2: "offhand", backWeapon: "primary-3" };
 let equipmentRoute;
@@ -75,16 +78,15 @@ export function primaryCapacity(actor) {
 function nativeSlots(item, data) {
   const container = containerData(data);
   if (container?.kind === "backpack") return ["backpack"];
-  if (["rig", "bandolier"].includes(container?.kind)) return ["rig", "belt"];
+  if (["rig", "bandolier"].includes(container?.kind)) return ["rig"];
   const state = weaponState(item);
   const melee = state?.profiles.some(profile => /melee|brawl|lightsaber/i.test(profile.skill))
     || /melee|brawl|lightsaber/i.test(String(item.system?.skill?.value ?? ""));
   const acceptsCombat = item.type === "weapon" || Boolean(state);
   const combat = acceptsCombat ? ["primary", "offhand", ...(primaryCost(item) === 1
     ? ["holster", ...(melee ? ["melee"] : [])] : [])] : [];
-  const wear = ["armour", "gear"].includes(item.type) ? ["armour", "head", "rig", "backpack", "belt"] : [];
-  const accessories = ["armour", "gear", "itemattachment"].includes(item.type) ? ["accessory1", "accessory2"] : [];
-  return [...combat, ...wear, ...accessories];
+  const wear = ["armour", "gear"].includes(item.type) ? ["armour", "head", "rig", "backpack"] : [];
+  return [...combat, ...wear];
 }
 
 export function suitableSlots(item) {
@@ -93,16 +95,23 @@ export function suitableSlots(item) {
   const ids = nativeSlots(item, data);
   const allowed = data.allowedSlots ?? item.flags?.["cm-core"]?.inventory?.equipment?.allowedSlots;
   if (!Array.isArray(allowed)) return ids;
-  const declared = allowed.flatMap(slot => slot === "accessory" ? ["accessory1", "accessory2"] : [normalizeEquipmentSlot(slot)]);
+  // These positions are explicit designations on the item, with no change to legacy defaults.
+  if (Array.isArray(data.allowedSlots) && ["armour", "gear"].includes(item.type) && !containerData(data)) {
+    ids.push(...clothingSlots);
+  }
+  const declared = allowed.map(normalizeEquipmentSlot);
   const declaresPrimary = declared.some(slot => primaryIndex(slot) >= 0);
   return ids.filter(slot => primaryIndex(slot) >= 0 ? declaresPrimary : declared.includes(slot));
 }
 
 function setSlot(item, slot, ready) {
-  const data = physical(item);
+  const data = basePhysical(item);
   const worn = Boolean(slot && containerData(data) && ["backpack", "rig", "belt"].includes(slot));
   const update = { _id: item.id, [path]: { ...data, equippedSlot: slot, worn, placement: null } };
-  if (item.system && typeof item.system === "object") update[equipped] = Boolean(slot);
+  if (item.system && typeof item.system === "object") {
+    // The FFG equipped flag on armour contributes to protection. These two slots are for carried clothing.
+    update[equipped] = Boolean(slot) && (item.type !== "armour" || !clothingSlots.includes(slot));
+  }
   const state = platformState(item);
   if (state) update[qualityProjectionPath] = qualityProjection(item, state, { ready });
   return update;
@@ -153,6 +162,15 @@ export function equipmentRows(actor, slots = loadout(actor)) {
   return [...primaryRows, ...equipmentSlots.slice(2).map(row => ({ ...row, item: slots.get(row.id) ?? null }))];
 }
 
+export function primarySlotCards(rows) {
+  const [main, offhand, ...remaining] = rows;
+  const joined = primaryCost(main.item) === 2;
+  const reserve = offhand.item && (joined || primaryCost(offhand.item) === 2);
+  const hands = joined ? [{ ...main, label: "Primary · обе руки", joined: true }]
+    : [main, reserve ? { ...offhand, item: null } : offhand];
+  return [...hands, ...remaining, ...(reserve ? [{ ...offhand, id: "primary-reserve", label: "Резерв Primary", noDrop: true }] : [])];
+}
+
 export function combatSources(actor) {
   if (!actor?.isOwner) return [];
   const found = [];
@@ -168,7 +186,10 @@ export function combatSources(actor) {
   primary.items.forEach(item => add(item, item === primary.offhand ? "offhand" : "primary"));
   add(slots.get("holster"), "sidearm");
   add(slots.get("melee"), "melee");
-  for (const { id } of equipmentSlots.slice(4)) add(slots.get(id), "integrated");
+  // Old equipment continues contributing until its instance is moved or removed.
+  for (const id of [...equipmentSlots.slice(4).map(row => row.id), ...retiredEquipmentSlots]) {
+    if (!clothingSlots.includes(id)) add(slots.get(id), "integrated");
+  }
   for (const item of actor.items) {
     const marker = platformState(item)?.combatSource ?? item.flags?.["cm-core"]?.armoury?.combatSource;
     if (marker?.availability === "always") add(item, marker.kind ?? "digital");
@@ -201,12 +222,18 @@ function planSlots(actor, item, slot, { append, replace, ready, pendingItem = fa
     || !physicalItem(item)) throw new Error("Экипировка недоступна.");
   slot = normalizeEquipmentSlot(slot);
   const old = slotOf(item);
+  const before = loadout(actor);
+  const oldPrimary = primaryOrder(before);
+  if (slot === "offhand" && !append) {
+    if (primaryCost(item) === 2) slot = "primary";
+    else if (old !== slot && primaryCost(oldPrimary[0]) === 2) {
+      throw new Error("Обе руки заняты двуручным предметом. Выбери общую ячейку Primary для замены.");
+    }
+  }
   if (old === slot && !append) return [];
   if (ready && primaryIndex(old) < 0) throw new Error("Сначала убери оружие в Primary.");
   if (slot !== null && !canUseSlot(item, slot)) throw new Error("Предмет не подходит для выбранного слота.");
   requireInventoryAccess(item, snapshot(actor));
-  const before = loadout(actor);
-  const oldPrimary = primaryOrder(before);
   const next = new Map([...before].filter(([key, equippedItem]) => primaryIndex(key) < 0 && equippedItem !== item));
   const primary = oldPrimary.filter(equippedItem => equippedItem !== item);
   const insertAt = primaryIndex(slot);
@@ -259,11 +286,16 @@ export function equipmentPlanKey(actor, item, updates) {
 
 export function equipmentReturns(actor, item, updates) {
   const slots = new Map(equipmentRows(actor).map(({ id, label }) => [id, label]));
+  const before = primaryLoadout(actor);
+  const nextPrimary = updates.find(update => update[path].equippedSlot === "primary");
+  const joined = nextPrimary && primaryCost(actor.items.get(nextPrimary._id) ?? item) === 2;
   return updates.flatMap(update => {
     const other = actor.items.get(update._id);
     const target = update[path].equippedSlot;
-    if (!other || other.id === item.id || slotOf(other) === target) return [];
-    return [{ name: other.name, destination: target ? slots.get(target) ?? target : "Вне сетки" }];
+    const reserve = joined && target === "offhand";
+    if (!other || other.id === item.id || (slotOf(other) === target && !(reserve && before.offhand === other))) return [];
+    const destination = reserve ? "Резерв Primary" : slots.get(target) ?? target ?? "Вне сетки";
+    return [{ name: other.name, destination }];
   });
 }
 
@@ -319,7 +351,7 @@ export function setPrimaryCost(item, value) {
     if (!game.user.isGM || !item?.isOwner || !physicalItem(item) || ![null, 1, 2].includes(value)) {
       throw new Error("Цену Primary настраивает ведущий.");
     }
-    const data = physical(item);
+    const data = basePhysical(item);
     const next = { ...data, primaryCost: value };
     const candidate = { type: item.type, system: item.system, flags: item.flags, getFlag: (scope, key) =>
       key === "inventory" ? next : item.getFlag(scope, key) };

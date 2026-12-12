@@ -1,4 +1,10 @@
-<section class="cp-ffg-panel" data-inventory-actor="{{actorUuid}}">
+<section class="cp-ffg-panel cp-container-inventory" {{#if editable}}data-inventory-actor="{{actorUuid}}"{{/if}}>
   {{#if accessTier}}<p class="cp-container-access" data-access-tier="{{accessTier}}">{{accessLabel}}</p>{{/if}}
+  {{#if containerCard}}
+    <div class="cp-bag-header" data-cp-item-card="{{containerCard.id}}">
+      <button type="button" class="cp-item-inspect" data-cp-inspect="{{containerCard.id}}" aria-label="Осмотреть {{containerCard.name}}" aria-haspopup="dialog" aria-expanded="false">{{containerCard.name}}</button>
+      {{#if editable}}<button type="button" class="cp-item-more" data-cp-item-menu="{{containerCard.id}}" aria-label="Действия {{containerCard.name}}" aria-haspopup="menu" aria-expanded="false">…</button>{{/if}}
+    </div>
+  {{/if}}
   {{> cpArmorySurfaces}}
 </section>

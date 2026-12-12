@@ -1,16 +1,238 @@
-<section class="cp-workshop-panels">
+{{#*inline "workshop-field"}}
+  {{#if quality}}
+    <fieldset class="cp-quality-field" data-cp-quality-field="{{key}}">
+      <legend>{{label}}</legend>
+      <div class="cp-quality-items">
+        <ul data-cp-quality-chips aria-label="{{label}} · в черновике"></ul>
+        <button type="button" class="cp-quality-add" data-cp-quality-add data-keyboard-focus="true"
+          aria-label="Добавить качество: {{label}}" aria-haspopup="dialog" aria-expanded="false"
+          popovertarget="{{listId}}-{{key}}-picker" aria-controls="{{listId}}-{{key}}-picker">+ Качество</button>
+      </div>
+      <div class="cp-quality-popover" popover="auto" id="{{listId}}-{{key}}-picker" role="dialog" aria-label="Выбор качества: {{label}}">
+        <label class="cp-quality-search">Поиск качества
+          <input type="search" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false"
+            aria-controls="{{listId}}-{{key}}-options">
+        </label>
+        <ul class="cp-quality-options" id="{{listId}}-{{key}}-options" role="listbox" aria-label="Качества каталога"></ul>
+        <p data-cp-quality-empty role="status" hidden>Качества не найдены.</p>
+      </div>
+    </fieldset>
+  {{else}}
+  <div class="cp-author-field {{#if check}}cp-author-toggle{{/if}}">
+    <label>
+      {{#if check}}
+        <input type="checkbox" name="{{key}}" {{#if value}}checked{{/if}} {{#if refresh}}data-refresh="true"{{/if}}>
+        <span>{{label}}</span>
+      {{else}}
+        <span>{{label}}</span>
+        {{#if select}}
+          <select name="{{key}}" {{#if refresh}}data-refresh="true"{{/if}} {{#if error}}aria-invalid="true"{{/if}}>
+            {{#each options}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+          </select>
+        {{else if multiline}}
+          <textarea name="{{key}}" rows="4" {{#if error}}aria-invalid="true"{{/if}}>{{value}}</textarea>
+        {{else}}
+          <input type="{{#if number}}number{{else}}text{{/if}}" name="{{key}}" value="{{value}}"
+            {{#if number}}step="1" min="{{min}}"{{/if}} {{#if list}}list="{{listId}}-{{list}}"{{/if}}
+            {{#if error}}aria-invalid="true" aria-describedby="{{listId}}-error-{{key}}"{{/if}}>
+        {{/if}}
+      {{/if}}
+    </label>
+    {{#if image}}<button type="button" class="cp-author-picker" data-action="pickImage" data-field="{{key}}">Выбрать файл</button>{{/if}}
+    {{#if hint}}<small>{{hint}}</small>{{/if}}
+    {{#if error}}<small class="cp-author-error" id="{{listId}}-error-{{key}}">{{error}}</small>{{/if}}
+  </div>
+  {{/if}}
+{{/inline}}
+{{#*inline "weapon-workshop"}}
+  <div class="cp-weapon-workspace" data-cp-author-form>
+    <aside class="cp-weapon-workshop-sidebar">
+      <header class="cp-author-heading cp-weapon-workshop-item">
+        <img src="{{item.img}}" alt="">
+        <div><h2>{{item.name}}</h2><p>{{location}}</p></div>
+      </header>
+      <section class="cp-weapon-profile-list" aria-label="Профили атак">
+        <div class="cp-weapon-workshop-row">
+          <h3>Профили атак</h3>
+          <button type="button" class="cp-weapon-add-profile" data-action="addProfile" aria-label="Добавить профиль">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i> Добавить
+          </button>
+        </div>
+        {{#if profileRows}}
+          <nav aria-label="Профили">
+            {{#each profileRows}}
+              <button type="button" data-action="selectProfile" data-index="{{index}}" aria-pressed="{{selected}}" aria-controls="{{../listId}}-weapon-profile">
+                <span>{{label}}</span>{{#if active}} <small>Активный</small>{{/if}}
+              </button>
+            {{/each}}
+          </nav>
+        {{else}}
+          <p>Профилей пока нет.</p>
+        {{/if}}
+      </section>
+      <details class="cp-weapon-disclosure" data-cp-weapon-detail="category" {{#if weaponDetails.category}}open{{/if}}>
+        <summary>Категория предмета</summary>
+        <nav class="cp-author-categories" aria-label="Категория предмета">
+          {{#each categories}}
+            <button type="button" data-action="selectCategory" data-category="{{key}}" aria-pressed="{{selected}}">{{label}}</button>
+          {{/each}}
+        </nav>
+      </details>
+    </aside>
+    <main class="cp-weapon-workshop-main">
+      {{#if replacement}}<p class="cp-author-notice">При сохранении эта категория заменит настройки: {{replacement}}.</p>{{/if}}
+      {{#if hasProfile}}
+        <section class="cp-weapon-workshop-profile" id="{{listId}}-weapon-profile" aria-label="Параметры профиля">
+          <div class="cp-weapon-workshop-row">
+            <h3>Параметры профиля</h3>
+            <div class="cp-weapon-profile-actions">
+              {{#unless isActiveProfile}}<button type="button" data-action="useProfile">Сделать активным</button>{{/unless}}
+              <details class="cp-weapon-profile-menu">
+                <summary>Действия профиля</summary>
+                <div class="cp-weapon-profile-menu-items">
+                  <button type="button" data-action="duplicateProfile">Дублировать</button>
+                  <button type="button" data-action="removeProfile">Удалить профиль</button>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="cp-author-fields cp-weapon-profile-fields">
+            {{#each weaponWorkspace.parameters}}{{> workshop-field listId=../listId}}{{/each}}
+          </div>
+          <div class="cp-author-fields cp-weapon-magazine-fields">
+            {{#each weaponWorkspace.magazine}}{{> workshop-field listId=../listId}}{{/each}}
+          </div>
+          <details class="cp-weapon-disclosure" data-cp-weapon-detail="profile" {{#if weaponDetails.profile}}open{{/if}}>
+            <summary>Дополнительно о профиле</summary>
+            <div class="cp-author-fields">
+              <div class="cp-author-field">
+                <label class="cp-author-id">Внутренний ID профиля
+                  <input type="text" name="profile.id" value="{{technicalId}}" {{#if idError}}aria-invalid="true" aria-describedby="{{listId}}-profile-id-error"{{/if}}>
+                </label>
+                {{#if idError}}<small class="cp-author-error" id="{{listId}}-profile-id-error">{{idError}}</small>{{/if}}
+              </div>
+              {{#each weaponWorkspace.rules}}{{> workshop-field listId=../listId}}{{/each}}
+            </div>
+          </details>
+        </section>
+      {{/if}}
+      <details class="cp-weapon-disclosure cp-weapon-platform" data-cp-weapon-detail="platform" {{#if weaponDetails.platform}}open{{/if}}>
+        <summary>Платформа</summary>
+        <div class="cp-author-fields">
+          {{#each weaponWorkspace.platform}}{{> workshop-field listId=../listId}}{{/each}}
+        </div>
+        <div class="cp-author-commands cp-weapon-platform-actions">
+          {{#if canEditGeometry}}
+            <button type="button" data-action="editGeometry" {{#if dirty}}disabled{{/if}}>Сетка и маски клеток</button>
+          {{/if}}
+          <button type="button" data-action="editPrimary">Цена Primary</button>
+        </div>
+        {{#if canEditGeometry}}<p data-cp-geometry-status {{#unless dirty}}hidden{{/unless}}>Сохрани черновик, чтобы открыть редактор клеток.</p>{{/if}}
+      </details>
+    </main>
+  </div>
+{{/inline}}
+<section class="cp-workshop-panels{{#if weaponWorkspace}} cp-weapon-workshop{{/if}}">
+  {{#unless weaponWorkspace}}
+  <div class="cp-author-heading">
+    <img src="{{item.img}}" alt="">
+    <div><h2>{{item.name}}</h2><p>{{location}}</p></div>
+  </div>
+  {{/unless}}
   {{#if hasExtensions}}
-    <nav aria-label="Вкладки мастерской">
+    <nav aria-label="Вкладки мастерской" class="cp-author-tabs">
       {{#each tabs}}
         <button type="button" data-action="selectPanel" data-panel-id="{{id}}" aria-pressed="{{active}}">{{label}}</button>
       {{/each}}
     </nav>
   {{/if}}
   {{#if builtIn}}
-    <div class="cp-workshop-options">
-      <button type="button" data-action="editProfiles">Профили и качества</button>
-      <button type="button" data-action="itemActions">Действия предмета</button>
-    </div>
+    {{#if editable}}
+      {{#if weaponWorkspace}}
+        {{> weapon-workshop}}
+      {{else}}
+      <div class="cp-author-layout" data-cp-author-form>
+        <nav class="cp-author-categories" aria-label="Категория предмета">
+          {{#each categories}}
+            <button type="button" data-action="selectCategory" data-category="{{key}}" aria-pressed="{{selected}}">{{label}}</button>
+          {{/each}}
+        </nav>
+        <main class="cp-author-main">
+          <h3>{{category}}</h3>
+          {{#if replacement}}<p class="cp-author-notice">При сохранении эта категория заменит настройки: {{replacement}}.</p>{{/if}}
+          {{#if augment}}<p>Зону импланта назначает ГМ на листе персонажа через «Аугменты» → «Настройки ГМ». Модификаторы настраиваются в штатном листе FFG.</p>{{/if}}
+          {{#if simple}}<p>Обычное снаряжение. Выбери категорию для специальных игровых свойств.</p>{{/if}}
+          {{#if frame}}<p>Размер и маска этого рюкзака открываются в редакторе клеток.</p>{{/if}}
+          <div class="cp-author-fields">
+            {{#each fields}}{{> workshop-field listId=../listId}}{{/each}}
+          </div>
+          {{#if profilesVisible}}
+            <section class="cp-author-subsection">
+              <h4>Профили атак</h4>
+              <div class="cp-author-commands">
+                <button type="button" data-action="addProfile">Добавить профиль</button>
+                {{#if hasProfile}}
+                  <button type="button" data-action="duplicateProfile">Дублировать</button>
+                  <button type="button" data-action="removeProfile">Удалить профиль</button>
+                {{/if}}
+              </div>
+              <nav class="cp-author-rows" aria-label="Профили">
+                {{#each profileRows}}<button type="button" data-action="selectProfile" data-index="{{index}}" aria-pressed="{{selected}}">
+                  <span>{{label}}</span>{{#if active}} <small>Активный</small>{{/if}}
+                </button>{{/each}}
+              </nav>
+              {{#if canUseProfile}}{{#unless isActiveProfile}}
+                <button type="button" data-action="useProfile">Сделать активным</button>
+              {{/unless}}{{/if}}
+              <div class="cp-author-fields">{{#each profileFields}}{{> workshop-field listId=../listId}}{{/each}}</div>
+              {{#if hasProfile}}
+                <details {{#if showId}}open{{/if}}>
+                  <summary>Дополнительно</summary>
+                  <label class="cp-author-id">Внутренний ID профиля
+                    <input type="text" name="profile.id" value="{{technicalId}}" {{#if idError}}aria-invalid="true" aria-describedby="{{listId}}-profile-id-error"{{/if}}>
+                  </label>
+                  {{#if idError}}<small class="cp-author-error" id="{{listId}}-profile-id-error">{{idError}}</small>{{/if}}
+                </details>
+              {{/if}}
+            </section>
+          {{/if}}
+          {{#if sectionRows}}
+            <section class="cp-author-subsection">
+              <h4>Секции хранения</h4>
+              <div class="cp-author-commands">
+                <button type="button" data-action="addSection">Добавить секцию</button>
+                {{#if canRemoveSection}}<button type="button" data-action="removeSection">Удалить секцию</button>{{/if}}
+              </div>
+              <nav class="cp-author-rows" aria-label="Секции">
+                {{#each sectionRows}}<button type="button" data-action="selectSection" data-index="{{index}}" aria-pressed="{{selected}}"><span>{{label}}</span></button>{{/each}}
+              </nav>
+              <div class="cp-author-fields">{{#each sectionFields}}{{> workshop-field listId=../listId}}{{/each}}</div>
+              <p>После сохранения открой «Сетка и маски клеток», чтобы выбрать доступные клетки.</p>
+            </section>
+          {{/if}}
+        </main>
+      </div>
+      {{/if}}
+      {{#each lists}}
+        <datalist id="{{../listId}}-{{id}}">{{#each values}}<option value="{{value}}" label="{{name}}"></option>{{/each}}</datalist>
+      {{/each}}
+      <footer class="cp-author-footer">
+        {{#if error}}<p class="cp-author-error" role="alert">{{error}}</p>{{/if}}
+        {{#unless weaponWorkspace}}
+        <div class="cp-author-commands">
+          {{#if canEditGeometry}}<button type="button" data-action="editGeometry" {{#if dirty}}disabled{{/if}}>Сетка и маски клеток</button>{{/if}}
+          {{#if primary}}<button type="button" data-action="editPrimary">Цена Primary</button>{{/if}}
+        </div>
+        {{/unless}}
+        <div class="cp-author-commands">
+          <small data-cp-author-status role="status">{{#if dirty}}Есть несохранённые изменения{{else}}Все изменения сохранены{{/if}}</small>
+          <button type="button" data-action="discardDraft">Отмена</button>
+          <button type="button" class="cp-author-save" data-action="saveDraft" {{#unless dirty}}disabled{{/unless}}>Сохранить</button>
+        </div>
+      </footer>
+    {{else}}
+      <p>{{#if locked}}Пак заблокирован. В меню предмета Foundry можно импортировать его в каталог Items и править копию.{{else}}У тебя нет прав на изменение этого предмета.{{/if}}</p>
+    {{/if}}
   {{else}}
     <div data-cp-workshop-panel></div>
   {{/if}}

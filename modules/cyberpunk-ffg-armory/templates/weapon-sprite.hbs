@@ -1,4 +1,10 @@
-  <div class="cp-sprite" role="img" aria-label="Спрайт {{name}}">
-    <img src="{{sprite.baseImage}}" alt="" draggable="false" data-layer="base">
-    {{#each sprite.layers}}<img src="{{src}}" alt="" draggable="false" data-layer="{{slot}}" title="{{name}}">{{/each}}
-  </div>
+  <span class="cp-sprite{{#if gridArt}} cp-grid-sprite{{/if}}" role="img" aria-label="Спрайт {{name}}"
+    {{#if sprite.composition}}data-cp-composition="{{sprite.composition}}"{{/if}}>
+    {{#if sprite.composition}}
+      <img src="{{#if sprite.fallbackImage}}{{sprite.fallbackImage}}{{else}}{{sprite.baseImage}}{{/if}}" alt="" draggable="false" data-layer="base">
+      <canvas aria-hidden="true"></canvas>
+    {{else}}
+      <img src="{{sprite.baseImage}}" alt="" draggable="false" data-layer="base">
+      {{#each sprite.layers}}<img src="{{src}}" alt="" draggable="false" data-layer="{{slot}}" title="{{name}}">{{/each}}
+    {{/if}}
+  </span>

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canPlace, cellAt, footprint } from "../modules/cyberpunk-ffg-armory/scripts/grid.mjs";
-import { editPhysical, moveItem, placementFor, snapshot } from "../modules/cyberpunk-ffg-armory/scripts/inventory.mjs";
+import { canPlace, cellAt, footprint, gridGeometry } from "../modules/cyberpunk-ffg-armory/scripts/grid.mjs";
+import { editPhysical, firstFit, geometryKey, moveItem, placementFor, snapshot } from "../modules/cyberpunk-ffg-armory/scripts/inventory.mjs";
+import { validInventory } from "../modules/cyberpunk-ffg-armory/scripts/schema.mjs";
 
 const moduleId = "cyberpunk-ffg-armory";
 
@@ -13,7 +14,7 @@ function makeActor(id, inventory) {
     let flags = structuredClone(data);
     items.push({
       id, name: id, type: "gear", actor, isOwner: true,
-      getFlag: () => flags,
+      getFlag: (_module = moduleId, key = "inventory") => key === "inventory" ? flags : undefined,
       async setFlag(_module, _key, value) { flags = value; },
       toObject: () => ({ _id: id, type: "gear", flags: { [moduleId]: { inventory: structuredClone(flags) } } }),
     });
@@ -91,5 +92,68 @@ test("pack and contents are transferred together while exact coordinates stay in
     assert.deepEqual(item.placement, med.placement);
   } finally {
     delete globalThis.foundry;
+  }
+});
+
+test("the schema accepts old rectangles and rejects malformed or empty cell masks", () => {
+  assert.deepEqual(gridGeometry({ w: 2, h: 2, mask: ["11", "11"] }), { w: 2, h: 2 });
+  assert.equal(validInventory(pack), true);
+  assert.equal(validInventory({ ...pack, mask: ["10", "11"] }), true);
+  assert.equal(validInventory({ ...pack, mask: ["00", "00"] }), false);
+  assert.equal(validInventory({ ...pack, backpack: { ...pack.backpack, mask: ["11"] } }), false);
+  assert.equal(validInventory({ w: 1, h: 1, container: { sections: [{ w: 2, h: 1, mask: ["10"] }] } }), true);
+});
+
+test("irregular footprints share a bounding box without sharing cells and rotate to fit a masked bag", () => {
+  const shape = { w: 2, h: 2, mask: ["10", "11"] };
+  const turned = footprint(shape, true);
+  assert.deepEqual(turned, { w: 2, h: 2, mask: ["11", "10"] });
+  const wide = footprint({ w: 3, h: 2, mask: ["100", "111"] }, true);
+  assert.deepEqual(wide, { w: 2, h: 3, mask: ["11", "10", "10"] });
+  const actor = makeActor("fit", { pack: { ...pack, backpack: { id: "bag-01", ...turned } } });
+  const item = makeActor("import", { shaped: shape }).items[0];
+  const state = snapshot(actor);
+  assert.deepEqual(firstFit(item, state), { kind: "grid", surface: "bag-01", x: 0, y: 0, rotated: true });
+  assert.throws(() => placementFor(item, state, { kind: "grid", surface: "bag-01", x: 0, y: 0, rotated: false }), /закрытые клетки/);
+  const placed = { id: "part", x: 0, y: 0, ...shape };
+  assert.equal(canPlace({ w: 2, h: 2 }, [placed], { x: 1, y: 0, w: 1, h: 1 }), true);
+  assert.equal(canPlace({ w: 2, h: 2 }, [placed], { x: 1, y: 1, w: 1, h: 1 }), false);
+});
+
+test("converting a worn legacy backpack to a masked surface keeps its ID, rotated item and claim", async () => {
+  const occupied = { ...med, placement: { ...med.placement, claim: { id: "claim", at: 1 } } };
+  const actor = makeActor("legacy", { pack, med: occupied });
+  const [bag, legacy] = actor.items;
+  const old = bag.getFlag();
+  const geometry = { w: 5, h: 4, mask: ["01111", "11111", "11111", "11111"] };
+  await editPhysical(bag, pack, geometry, { expected: geometryKey(old) });
+  assert.equal(snapshot(actor).equipped.id, "bag-01");
+  assert.deepEqual(snapshot(actor).equipped.occupants.map(row => [row.id, row.x, row.y, row.rotated]), [["med", 2, 1, true]]);
+  assert.deepEqual(legacy.getFlag(), occupied);
+  const saved = structuredClone(bag.getFlag());
+  await assert.rejects(editPhysical(bag, pack, { ...geometry, mask: ["01111", "11011", "11111", "11111"] }), /текущих клетках/);
+  await assert.rejects(editPhysical(bag, pack, old.backpack, { expected: geometryKey(old) }), /уже изменилась/);
+  assert.deepEqual(bag.getFlag(), saved);
+  await editPhysical(bag, pack, old.backpack);
+  assert.equal(bag.getFlag().backpack.mask, null);
+});
+
+test("a GM edits section shapes without changing section keys, access or filters; a locked catalogue is denied", async () => {
+  globalThis.game = { user: { isGM: true } };
+  try {
+    const filter = ["tag"];
+    const section = { id: "main", label: "Основная", w: 3, h: 2, acceptsAny: filter };
+    const actor = makeActor("rig", { rig: { w: 2, h: 2, worn: true, container: { id: "rig", kind: "rig", accessTier: "quick", sections: [section] } },
+      old: { w: 2, h: 1, placement: { surface: "rig/main", x: 1, y: 0, rotated: false } } });
+    const [rig] = actor.items;
+    await editPhysical(rig, { w: 2, h: 2 }, null, { sections: [{ w: 3, h: 2, mask: ["011", "111"] }] });
+    const stored = rig.getFlag().container;
+    assert.deepEqual(stored.sections, [{ ...section, mask: ["011", "111"] }]);
+    assert.equal(stored.accessTier, "quick");
+    assert.equal(snapshot(actor).bySurface.get("rig/main").occupants[0].id, "old");
+    const world = { ...rig, actor: null, compendium: { locked: true } };
+    await assert.rejects(editPhysical(world, { w: 1, h: 1 }, null), /Нет доступа/);
+  } finally {
+    delete globalThis.game;
   }
 });

@@ -1,10 +1,14 @@
-import { canPlace, footprint, pockets } from "./grid.mjs";
+import { canPlace, footprint, gridGeometry, pockets } from "./grid.mjs";
+import { geometryForBuild } from "./attachment-geometry.mjs";
 import { moduleId, platformState } from "./profiles.mjs";
-import { applyEquipmentUpdates, planEquip } from "./equipment.mjs";
+import { applyEquipmentUpdates, normalizeEquipmentSlot, planEquip, planIntakeEquip, primaryCost,
+  retiredEquipmentSlots } from "./equipment.mjs";
 import { augmentData, implantInstalled } from "./augment-state.mjs";
 import { legacyVaultFootprint, storageSurface, storageSurfaceId } from "./storage.mjs";
 import { accessToSurface, containerData, containerSurfaces, descendants, personalSurface, placementPrecedence,
   validateContainer, validateStorageTarget } from "./containers.mjs";
+import { canAuthorItem } from "./item-authority.mjs";
+import { tapMount } from "./tap-data.mjs";
 
 const flagPath = `flags.${moduleId}.inventory`;
 const physicalTypes = new Set(["gear", "weapon", "armour", "itemattachment"]);
@@ -35,16 +39,21 @@ export async function preflightInventoryBatch(operations, rejection) {
 }
 
 export function physicalItem(item) {
-  return physicalTypes.has(item?.type) && !implantInstalled(item);
+  return physicalTypes.has(item?.type) && !implantInstalled(item) && !tapMount(item);
 }
 
-export function physical(item) {
+export function basePhysical(item) {
   const flag = item.getFlag(moduleId, "inventory") ?? legacyVaultFootprint(item);
   return { w: 1, h: 1, ...flag };
 }
 
-export function snapshot(actor) {
-  const entries = Array.from(actor.items).filter(physicalItem).map(item => ({ item, data: physical(item) }));
+export function physical(item) {
+  return geometryForBuild(basePhysical(item), platformState(item)?.workbench?.installed);
+}
+
+export function snapshot(actor, { omitted = [], resized, incoming = [] } = {}) {
+  const entries = [...actor.items, ...incoming].filter(item => physicalItem(item) && !omitted.includes(item.id))
+    .map(item => ({ item, data: resized?.id === item.id ? resized.data : physical(item) }));
   const storage = storageSurface(actor);
   const bySurface = new Map([...pockets, ...(actor.type === "character" ? [personalSurface] : []), ...(storage ? [storage] : [])]
     .map(surface => [surface.id, { ...surface, occupants: [] }]));
@@ -58,6 +67,10 @@ export function snapshot(actor) {
     for (const surface of surfaces) bySurface.set(surface.id, surface);
   }
   for (const { item, data } of entries.sort(placementPrecedence)) {
+    if (retiredEquipmentSlots.includes(data.equippedSlot)) {
+      state.loose.push(item);
+      continue;
+    }
     const surface = bySurface.get(data.placement?.surface);
     const box = surface && { id: item.id, item, ...data.placement, ...footprint(data, data.placement.rotated) };
     if (box && surface.item !== item && (!data.backpack || surface.id === storageSurfaceId)
@@ -95,7 +108,7 @@ export function firstFit(item, state, { personal = false, accessible = false, st
     if (accessible && !accessToSurface(state, surface).allowed) continue;
     if (containerData(data) && /^pocket-/.test(surface.id)) continue;
     try { validateStorageTarget(item, data, state, surface); } catch { continue; }
-    for (const rotated of data.w === data.h ? [false] : [false, true]) {
+    for (const rotated of data.w === data.h && !data.mask ? [false] : [false, true]) {
       const size = footprint(data, rotated);
       const occupants = surface.occupants.filter(box => item.actor?.uuid !== state.actorUuid || box.id !== item.id);
       for (let y = 0; y + size.h <= surface.h; y++) {
@@ -118,7 +131,7 @@ export function destinationForPickup(item, state) {
 
 export function placementFor(item, state, destination) {
   if (implantInstalled(item)) throw new Error("Сначала сними аугмент.");
-  const data = physical(item);
+  const data = basePhysical(item);
   if (destination.kind === "equip") {
     if (!data.backpack || (state.equipped && state.equipped.item !== item)
       || Array.from(state.physical).some(([id, entry]) => id !== item.id && entry.equippedSlot === "backpack")) {
@@ -133,8 +146,11 @@ export function placementFor(item, state, destination) {
   const { surface, x, y, rotated } = destination;
   const group = state.bySurface.get(surface);
   const id = item.actor?.uuid === state.actorUuid ? item.id : undefined;
-  const size = footprint(data, rotated);
-  if (!group || !canPlace(group, [], { x, y, ...size })) throw new Error("Предмет не помещается. След выходит за границы сетки.");
+  const size = footprint(physical(item), rotated);
+  if (!group || !canPlace({ w: group.w, h: group.h }, [], { x, y, ...size })) {
+    throw new Error("Предмет не помещается. След выходит за границы сетки.");
+  }
+  if (!canPlace(group, [], { x, y, ...size })) throw new Error("Предмет не помещается. В следе есть закрытые клетки.");
   if (!canPlace(group, group.occupants, { id, x, y, ...size })) throw new Error("Предмет не помещается. Выбранные клетки заняты.");
   if (containerData(data) && /^pocket-/.test(surface)) throw new Error("Контейнер не помещается в карман.");
   validateStorageTarget(item, data, state, group);
@@ -144,76 +160,110 @@ export function placementFor(item, state, destination) {
 }
 
 export function requireInventoryAccess(item, state = snapshot(item.actor)) {
+  if (tapMount(item)) throw new Error("Сначала верни предмет из TAP в инвентарь.");
   const position = physical(item).placement;
   const surface = state.bySurface.get(position?.surface);
   if (surface && !accessToSurface(state, surface).allowed) throw new Error("Сначала открой контейнер.");
 }
 
+export function canAuthorContainer(item, user, replacing = []) {
+  return canAuthorItem(item, user) && item.type === "gear" && physicalItem(item) && !augmentData(item)
+    && !basePhysical(item).backpack && ["ammo", "attachment"].every(key => replacing.includes(key) || !item.getFlag(moduleId, key));
+}
+
+export function requireEmptyContainer(item) {
+  if (item.actor && (basePhysical(item).worn || descendants(snapshot(item.actor), item).length)) {
+    throw new Error("Сначала сними и освободи контейнер.");
+  }
+}
+
+export function planContainer(item, config, replacing) {
+  if (!canAuthorContainer(item, game.user, replacing)) {
+    throw new Error("Настройка контейнера доступна ведущему для подходящего снаряжения.");
+  }
+  requireEmptyContainer(item);
+  return { ...basePhysical(item), container: config ? validateContainer(config) : null };
+}
+
 export function saveContainer(item, config) {
-  return writeInventory(async () => {
-    if (!game.user.isGM || !item?.isOwner || !physicalItem(item) || item.type !== "gear"
-      || item.getFlag(moduleId, "ammo") || item.getFlag(moduleId, "attachment") || augmentData(item)) {
-      throw new Error("Настройка контейнера доступна ведущему для предметов снаряжения.");
-    }
-    const current = physical(item);
-    if (current.backpack) throw new Error("Этот рюкзак редактируется в редакторе сетки.");
-    if (item.actor && (current.worn || descendants(snapshot(item.actor), item).length)) {
-      throw new Error("Сначала сними и освободи контейнер.");
-    }
-    await item.setFlag(moduleId, "inventory", { ...current, container: config ? validateContainer(config) : null });
-  });
+  return writeInventory(() => item.setFlag(moduleId, "inventory", planContainer(item, config)));
 }
 
 export function setContainerOpen(item, open) {
   return writeInventory(async () => {
     if (!item?.isOwner || !item.actor?.isOwner || !item.actor.items.has(item.id)) throw new Error("Контейнер недоступен.");
     requireInventoryAccess(item);
-    const data = physical(item);
+    const data = basePhysical(item);
     if (!data.container || data.container.accessTier !== "closed") return;
     await item.setFlag(moduleId, "inventory", { ...data, container: { ...data.container, open: Boolean(open) } });
   });
 }
 
-function dimensions(values) {
-  const w = Number(values.w);
-  const h = Number(values.h);
-  if (![w, h].every(value => Number.isInteger(value) && value >= 1 && value <= 16)) {
-    throw new Error("Размер должен быть целым числом от 1 до 16 клеток.");
-  }
-  return { w, h };
+export function canEditGeometry(item, user) {
+  return Boolean(physicalItem(item) && item.isOwner && (item.actor ? item.actor.isOwner : user?.isGM && !item.compendium?.locked));
 }
 
-export function editPhysical(item, size, grid) {
+export function geometryKey(data) {
+  const geometry = ({ w, h, mask }) => [w, h, mask ?? null];
+  return JSON.stringify([geometry(data), data.backpack ? [data.backpack.id, geometry(data.backpack)] : null,
+    data.container ? [data.container.id, data.container.sections.map(section => [section.id, geometry(section)])] : null]);
+}
+
+function editedGeometry(old, next) {
+  const geometry = gridGeometry(next);
+  // Foundry merges nested flag objects. Explicitly clear any existing mask that became a rectangle.
+  return { ...old, ...geometry, ...(old?.mask && !geometry.mask ? { mask: null } : {}) };
+}
+
+export function editPhysical(item, size, grid, { sections, expected } = {}) {
   return writeInventory(async () => {
-    if (!physicalItem(item) || !item.isOwner || !item.actor?.isOwner) throw new Error("Нет доступа к предмету.");
-    const old = physical(item);
+    if (!canEditGeometry(item, globalThis.game?.user)) throw new Error("Нет доступа к предмету.");
+    const old = basePhysical(item);
+    if (expected !== undefined && expected !== geometryKey(old)) throw new Error("Сетка уже изменилась. Открой редактор заново.");
     if (old.container && grid) throw new Error("Сначала убери секции в настройке контейнера.");
-    const state = snapshot(item.actor);
-    const current = state.bySurface.get(old.backpack?.id);
-    if (!grid && (old.worn || current?.occupants.length)) throw new Error("Сначала сними и освободи рюкзак.");
+    const state = item.actor && snapshot(item.actor);
+    const containsItems = surface => state && [...state.physical.values()].some(entry => entry.placement?.surface === surface);
+    if (!grid && old.backpack && (old.worn || containsItems(old.backpack.id))) throw new Error("Сначала сними и освободи рюкзак.");
     if (grid && item.getFlag(moduleId, "attachment")?.slot) throw new Error("Обвес нельзя использовать как рюкзак.");
     if (grid && augmentData(item)) throw new Error("Аугмент нельзя использовать как рюкзак.");
-    if (grid && old.placement) throw new Error("Сначала перемести предмет за пределы сетки.");
-    const next = { ...old, ...dimensions(size) };
-    const placed = old.placement && state.bySurface.get(old.placement.surface);
-    if (placed && !canPlace(placed, placed.occupants, {
-      id: item.id, ...old.placement, ...footprint(next, old.placement.rotated),
+    if (grid && !old.backpack && old.placement) throw new Error("Сначала перемести предмет за пределы сетки.");
+    const next = editedGeometry(old, size);
+    const assembled = geometryForBuild(next, platformState(item)?.workbench?.installed);
+    const placed = old.placement && state?.bySurface.get(old.placement.surface);
+    if (placed && geometryKey(next) !== geometryKey(old) && !canPlace(placed, placed.occupants, {
+      id: item.id, ...old.placement, ...footprint(assembled, old.placement.rotated),
     })) throw new Error("Новый размер предмета пересекает соседние клетки.");
-    next.backpack = grid ? { ...dimensions(grid), id: old.backpack?.id ?? foundry.utils.randomID() } : null;
-    if (current && next.backpack && current.occupants.some(entry => !canPlace(next.backpack, current.occupants, entry))) {
-      throw new Error("Сетка после изменения не вместит вещи на их текущих клетках.");
+    if (grid || old.backpack) next.backpack = grid
+      ? { ...editedGeometry(old.backpack, grid), id: old.backpack?.id ?? foundry.utils.randomID() } : null;
+    if (sections) {
+      if (!globalThis.game?.user?.isGM || !old.container || sections.length !== old.container.sections.length) {
+        throw new Error("Редактирование секций этого контейнера недоступно.");
+      }
+      next.container = validateContainer({ ...old.container, sections: old.container.sections.map((section, index) =>
+        editedGeometry(section, sections[index])) });
+    }
+    if (geometryKey(next) === geometryKey(old)) return item;
+    const surfaces = new Map(containerSurfaces(item, next).map(surface => [surface.id, surface]));
+    const previous = new Map(containerSurfaces(item, old).map(surface => [surface.id, surface]));
+    for (const entry of state?.physical.values() ?? []) {
+      const position = entry.placement;
+      const surface = surfaces.get(position?.surface);
+      const prior = previous.get(position?.surface);
+      const fits = grid => grid && canPlace(grid, [], { ...position, ...footprint(entry, position.rotated) });
+      if (fits(prior) && !fits(surface)) throw new Error("Сетка после изменения не вместит вещи на их текущих клетках.");
     }
     await item.setFlag(moduleId, "inventory", next);
   });
 }
 
-export function transferredData(item, inventory = physical(item)) {
+export function transferredData(item, inventory = basePhysical(item)) {
   const data = item.toObject();
   delete data._id;
   delete data._stats;
   if (data.effects) data.effects = data.effects.filter(effect => !effect.flags?.[moduleId]?.protectionProjection);
   foundry.utils.setProperty(data, flagPath, inventory);
   if (data.flags?.starwarsffg) delete data.flags.starwarsffg.uuid;
+  if (data.flags?.[moduleId]) delete data.flags[moduleId].tapMount;
   return data;
 }
 
@@ -236,11 +286,13 @@ function requireTransferAccess(item, target) {
   return source;
 }
 
-export function itemTransferOperations(item, target, destination, { single = false } = {}) {
+export function itemTransferOperations(item, target, destination, { single = false, amount,
+  targetState } = {}) {
   const source = requireTransferAccess(item, target);
   requireInventoryAccess(item);
-  const targetState = snapshot(target);
-  const placement = placementFor(item, targetState, destination);
+  targetState ??= snapshot(target);
+  const equipSlot = destination.kind === "slot";
+  const placement = placementFor(item, targetState, equipSlot ? { kind: "loose" } : destination);
   const data = physical(item);
   const sourceState = snapshot(source);
   const contents = descendants(sourceState, item);
@@ -254,13 +306,31 @@ export function itemTransferOperations(item, target, destination, { single = fal
     throw new Error("Допустим только один уровень вложенных контейнеров.");
   }
   const record = transferredData(item, placement);
-  if (record.system?.equippable && (single || data.equippedSlot || data.worn)) record.system.equippable.equipped = false;
+  if (record.system?.equippable && (single || amount !== undefined || data.equippedSlot || data.worn)) record.system.equippable.equipped = false;
+  if (equipSlot) {
+    const id = foundry.utils.randomID();
+    const draft = { ...record, id, actor: target, isOwner: true, getFlag: (scope, key) => record.flags?.[scope]?.[key] };
+    const slot = normalizeEquipmentSlot(destination.slot);
+    if (!slot) throw new Error("Выбери допустимый слот экипировки.");
+    const updates = planIntakeEquip(target, draft, slot);
+    const incoming = updates.find(update => update._id === id);
+    if (!incoming || updates.length !== 1) throw new Error("Слот занят. Сначала освободи его.");
+    const equipped = incoming[flagPath].equippedSlot;
+    const bothHands = slot === "offhand" && equipped === "primary" && primaryCost(draft) === 2;
+    if (equipped !== slot && !bothHands) throw new Error("Этот предмет нельзя положить в выбранный слот.");
+    for (const [path, value] of Object.entries(incoming)) {
+      if (path !== "_id") foundry.utils.setProperty(record, path, value);
+    }
+  }
   const quantity = Number(item.system?.quantity?.value ?? 1);
-  if (single && quantity > 1 && !containerData(data)) {
-    record.system.quantity.value = 1;
+  const count = amount ?? (single && !containerData(data) ? 1 : quantity);
+  if (amount !== undefined && (!Number.isSafeInteger(count) || count < 1 || count > quantity
+    || (count !== quantity && containerData(data)))) throw new Error("Недопустимое количество предметов.");
+  if (count < quantity) {
+    record.system.quantity.value = count;
     return [
       { action: "create", documentName: "Item", parent: target, data: [record] },
-      { action: "update", documentName: "Item", parent: source, updates: [{ _id: item.id, "system.quantity.value": quantity - 1 }] },
+      { action: "update", documentName: "Item", parent: source, updates: [{ _id: item.id, "system.quantity.value": quantity - count }] },
     ];
   }
   const records = [record, ...contents.map(child => transferredData(child))];

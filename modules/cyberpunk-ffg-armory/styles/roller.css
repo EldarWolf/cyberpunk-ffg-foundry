@@ -1,0 +1,139 @@
+.cp-roller-window, .cp-roll-card {
+  --cp-roll-base: #101115;
+  --cp-roll-panel: #1c1f27;
+  --cp-roll-line: #414651;
+  --cp-roll-text: #f2efe5;
+  --cp-roll-muted: #b7bac5;
+  --cp-roll-accent: #e8ff36;
+  color: var(--cp-roll-text);
+  color-scheme: dark;
+  font: 500 14px/1.35 "Segoe UI", system-ui, sans-serif;
+}
+
+.cp-roller-window.application, .cp-roller-window .window-content {
+  background: var(--cp-roll-base);
+  color: var(--cp-roll-text);
+}
+.cp-roller-window .window-content { padding: .8rem; }
+.cp-roller-window .dialog-content { max-height: min(35rem, 62dvh); overflow: auto; }
+.cp-roller { display: grid; gap: .6rem; }
+.cp-roller :is(h2, p), .cp-roll-card :is(h4, p, ul, ol) { margin: 0; }
+.cp-roller-context, .cp-roll-source { color: var(--cp-roll-muted); overflow-wrap: anywhere; }
+.cp-roller-section, .cp-roller-settings, .cp-roller-upgrades, .cp-roller-upgrades > div,
+.cp-roller-settings > div, .cp-roller-stepper {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+}
+.cp-roller-section, .cp-roller-settings { justify-content: space-between; flex-wrap: wrap; }
+.cp-roller-section { padding: .3rem .6rem; }
+.cp-roller-section h2 { color: var(--cp-roll-accent); font: inherit; font-weight: 750; }
+.cp-roller-section output { color: var(--cp-roll-muted); font-variant-numeric: tabular-nums; }
+.cp-roller-dice, .cp-roller-fixed > div { display: grid; gap: 1px; }
+.cp-roller-dice { grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr)); }
+.cp-roller-row {
+  background: var(--cp-roll-panel);
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  min-width: 0;
+  min-height: 39px;
+  padding: .25rem .4rem;
+}
+.cp-roller-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cp-roller-row img { width: 23px; height: 23px; object-fit: contain; border: 0; }
+.cp-roller-stepper { flex: 0 0 auto; gap: .18rem; }
+.cp-roller-window :is(button, input, select) { margin: 0; }
+.cp-roller-window :is(button, input, select):focus-visible, .cp-roll-card :is(summary, button):focus-visible {
+  outline: 2px solid var(--cp-roll-accent);
+  outline-offset: -2px;
+}
+.cp-roller-window :is(button, input, select) {
+  color: var(--cp-roll-text);
+  background: var(--cp-roll-panel);
+  border: 1px solid var(--cp-roll-line);
+  min-height: 30px;
+}
+.cp-roller-stepper button, .cp-roller-upgrades button { width: 29px; padding: 0; }
+.cp-roller-stepper input {
+  width: 37px;
+  appearance: textfield;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.cp-roller-stepper input::-webkit-inner-spin-button { appearance: none; }
+.cp-roller-upgrades { flex-wrap: wrap; }
+.cp-roller-upgrades > div { flex: 1 1 190px; background: var(--cp-roll-panel); padding: .3rem .4rem; }
+.cp-roller-upgrades span { flex: 1; }
+.cp-roller-fixed { border-block: 1px solid var(--cp-roll-line); }
+.cp-roller-fixed summary { padding: .35rem .45rem; cursor: pointer; }
+.cp-roller-fixed > div { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
+.cp-roller-settings label { display: inline-flex; align-items: center; gap: .4rem; }
+.cp-roller-settings select { max-width: 100%; }
+.cp-roller-window button[data-action="roll"] {
+  color: var(--cp-roll-base);
+  background: var(--cp-roll-accent);
+  border-color: var(--cp-roll-accent);
+  font-weight: 750;
+}
+.cp-roller-window button[data-action="roll"]:disabled { opacity: .45; }
+
+.message-content[hidden]:has(+ .cp-roll-card) { display: none; }
+.cp-roll-card {
+  display: grid;
+  gap: .47rem;
+  padding: .55rem;
+  background: var(--cp-roll-base);
+  border: 1px solid var(--cp-roll-line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cp-roll-card h4 { color: var(--cp-roll-text); font: 750 1.05rem/1.2 "Segoe UI", system-ui, sans-serif; }
+.cp-roll-source, .cp-roll-details p { font-size: .79rem; }
+.cp-roll-card :is(.cp-roll-result, .cp-roll-faces) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .28rem;
+  padding: 0;
+  list-style: none;
+}
+.cp-roll-symbol {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: .42rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: .14rem .35rem;
+  background: var(--cp-roll-panel);
+  border-inline-start: 2px solid var(--cp-roll-line);
+}
+.cp-roll-symbol strong {
+  color: var(--cp-roll-accent);
+  font-size: 1.42rem;
+  font-variant-numeric: tabular-nums;
+}
+.cp-roll-symbol:is([data-symbol="threat"], [data-symbol="failure"], [data-symbol="despair"]) strong { color: #ff9db7; }
+.cp-roll-symbol[data-symbol="none"] { color: var(--cp-roll-muted); }
+.cp-roll-face { position: relative; align-content: center; min-width: 30px; min-height: 30px; }
+.cp-roll-face img { display: block; width: 30px; height: 30px; object-fit: contain; border: 0; }
+.cp-roll-face small {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  min-width: .8rem;
+  background: var(--cp-roll-base);
+  color: var(--cp-roll-text);
+  text-align: center;
+  font: 700 11px/1 "Segoe UI", sans-serif;
+}
+.cp-roll-details { border-top: 1px solid var(--cp-roll-line); }
+.cp-roll-details summary { padding-top: .3rem; cursor: pointer; }
+.cp-roll-details p { padding-top: .23rem; color: var(--cp-roll-muted); }
+.cp-roll-card button {
+  min-width: 0;
+  background: var(--cp-roll-panel);
+  border-color: var(--cp-roll-line);
+  color: var(--cp-roll-text);
+  white-space: normal;
+}

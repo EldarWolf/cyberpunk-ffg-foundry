@@ -179,7 +179,7 @@ test("legacy loadout migrates a sectional backpack and leaves an explicit later 
   assert.equal(planCmData(owner).itemUpdates.length, 0);
 });
 
-test("legacy Primary keeps the third carried weapon and all named slots without minting capacity", () => {
+test("legacy Primary keeps the third carried weapon and does not assign items to retired slots", () => {
   const owner = actor();
   owner.flags[old] = { equipmentModifiers: { primaryCapacity: 1 }, equipment: {
     primary: { itemIds: ["main", "off", "third", "overflow"] },
@@ -192,7 +192,7 @@ test("legacy Primary keeps the third carried weapon and all named slots without 
   const { itemUpdates, issues } = planCmData(owner);
   assert.deepEqual(itemUpdates.map(row => [row._id, row[cp("inventory")].equippedSlot]), [
     ["main", "primary"], ["off", "offhand"], ["third", "primary-3"], ["pistol", "holster"],
-    ["helmet", "head"], ["vest", "armour"], ["scanner", "accessory1"],
+    ["helmet", "head"], ["vest", "armour"],
   ]);
   assert.match(issues.find(entry => entry.uuid.endsWith("overflow")).message, /лимит Primary 3/);
   applyFlags(owner, itemUpdates);

@@ -5,6 +5,7 @@ import { qualityProjection, qualityProjectionPath } from "./native-projection.mj
 import { moduleId, platformState } from "./profiles.mjs";
 import { qualityCatalog, qualityList } from "./qualities.mjs";
 import { validWeaponState } from "./schema.mjs";
+import { canAuthorItem } from "./item-authority.mjs";
 
 const path = `flags.${moduleId}.weapon`;
 const profileTemplates = {
@@ -32,17 +33,26 @@ export function appendProfileTemplate(item, draft, kind) {
 
 export function saveProfiles(item, draft, expected) {
   return writeInventory(async () => {
-    if (!game.user.isGM || !item?.isOwner || !["weapon", "armour", "gear", "itemattachment"].includes(item.type)) {
+    if (!canAuthorItem(item, game.user)) {
       throw new Error("Профили редактирует ведущий.");
     }
     const current = platformState(item);
     if (expected !== JSON.stringify(current)) throw new Error("Профили изменились. Открой мастерскую заново.");
+    const next = planProfiles(item, draft, current);
+    return item.update({ [path]: next, [qualityProjectionPath]: qualityProjection(item, next, { ready: equipmentReady(item) }) });
+  });
+}
+
+export function planProfiles(item, draft, current = platformState(item)) {
     if (!Array.isArray(draft.profiles)) throw new Error("Нужен список profiles.");
     const old = current?.profiles ?? [];
     const templates = draft.profiles.map(value => {
       if (!value || value.providedBy) throw new Error("Профиль от обвеса редактируется на исходном обвесе.");
       const prior = old.find(entry => entry.id === value.id);
-      if (prior?.loaded?.rounds > 0 && JSON.stringify(prior.magazine) !== JSON.stringify(value.magazine)) {
+      if (prior?.loaded?.rounds > 0 && (!value.magazine || prior.magazine?.family !== value.magazine.family
+        || (prior.magazine?.tracking ?? "perShot") !== (value.magazine.tracking ?? "perShot")
+        || value.magazine.capacity < prior.loaded.rounds
+        || Boolean(prior.houseRules?.backpack) !== Boolean(value.houseRules?.backpack))) {
         throw new Error("Сначала разгрузи профиль, прежде чем менять магазин.");
       }
       const { loaded, ammoState, ...fields } = value;
@@ -60,8 +70,7 @@ export function saveProfiles(item, draft, expected) {
     const next = { ...current, profiles, activeId, armourQualities: qualityList(draft.armourQualities) };
     if (!validWeaponState(next)) throw new Error("Проверь уникальность ID, навык, урон, крит и магазин.");
     validatePlatformChange(item, next);
-    return item.update({ [path]: next, [qualityProjectionPath]: qualityProjection(item, next, { ready: equipmentReady(item) }) });
-  });
+    return next;
 }
 
 export function openProfileEditor(item) {
@@ -78,6 +87,7 @@ export function openProfileEditor(item) {
     <button type="button" data-cp-append-template>Добавить в черновик</button>
     <p>Качества можно указать именем с числом или выбрать в редакторе качеств.</p>`,
     "Сохранить", values => saveProfiles(item, JSON.parse(values.get("profiles")), expected), {
+      keepOnError: true,
       render(_event, dialog) {
         const editor = dialog.element.querySelector("[name=profiles]");
         const template = dialog.element.querySelector("[name=template]");

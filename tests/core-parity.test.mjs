@@ -184,6 +184,9 @@ test("initializes on Foundry init and emits ready, with a separate namespace if 
   const narrow = layout({ viewportWidth: 980, viewportHeight: 900, hostRect, panelWidth: 380 });
   assert.equal(narrow.mode, "overlay");
   assert.ok(narrow.panel.left >= 8 && narrow.panel.left + narrow.panel.width <= 972);
+  const contentHeight = layout({ viewportWidth: 1500, viewportHeight: 900, hostRect, panelWidth: 380,
+    panelHeight: 360, matchHeight: false });
+  assert.equal(contentHeight.panel.height, 360);
 });
 
 test("migration orchestrator denies Players, serializes and recovers after failure", async () => {

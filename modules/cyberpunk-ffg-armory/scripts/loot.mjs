@@ -1,9 +1,13 @@
 import { accessToSurface, containerData } from "./containers.mjs";
+import { gridSpritePath } from "./grid.mjs";
+import { gridArt } from "./inventory-art.mjs";
 import { destinationForPickup, firstFit, moveItemNow, physical, physicalItem, preflightInventoryBatch,
   snapshot, topLevelItems, writeInventory } from "./inventory.mjs";
 import { executeTrade, merchantSnapshot } from "./merchant.mjs";
+import { executeCart, validCart } from "./trade-cart.mjs";
 import { moduleId } from "./profiles.mjs";
 import { ensureGround, groundForScene, setStorage, storageConfiguration, storageSurfaceId } from "./storage.mjs";
+import { relayStorageChanges, storageItemsChanged, storageNotice } from "./storage-updates.mjs";
 import { planMerge, planSplit, stackOf } from "./stacks.mjs";
 
 const directoryKey = "lootDirectory";
@@ -11,8 +15,9 @@ const requestKey = "lootRequest";
 const responseKey = "lootResponse";
 const kinds = ["stash", "npc", "merchant"];
 const lootActions = ["inspect", "take", "put", "arrange", "pack", "split", "merge"];
-const tradeActions = ["shop", "buy", "sell"];
-const tradeWrites = ["buy", "sell"];
+const tradeActions = ["shop", "buy", "sell", "cart"];
+const tradeWrites = ["buy", "sell", "cart"];
+const individualTrades = ["buy", "sell"];
 const npcTypes = new Set(["rival", "nemesis", "minion"]);
 const pending = new Map();
 
@@ -62,6 +67,16 @@ function authority(preferred) {
   return preferred?.isGM && preferred.active ? preferred : game.users.activeGM;
 }
 
+export function lootAuthorityAvailable() {
+  return Boolean(authority());
+}
+
+class StorageScenePendingError extends Error {
+  constructor() {
+    super("ГМ ещё не получил данные о твоей сцене.");
+  }
+}
+
 export function authorizeLoot(user, target, entry, source, trade = false) {
   if (!user || target?.type !== "character" || target.pack || !target.testUserPermission(user, "OWNER")) {
     throw new Error("У тебя нет прав на выбранного персонажа.");
@@ -84,9 +99,11 @@ export function authorizeStorageAccess(user, target, entry, token, config) {
   if (config.locked) throw new Error("Источник заперт ведущим.");
   if (!entry.tokenUuid) return;
   const scene = token?.parent;
-  if (!scene || token.uuid !== entry.tokenUuid || token.hidden || scene.id !== user.viewedScene) {
+  if (!scene || token.uuid !== entry.tokenUuid || token.hidden) {
     throw new Error("Этот источник недоступен на текущей сцене.");
   }
+  if (user.viewedScene == null) throw new StorageScenePendingError();
+  if (scene.id !== user.viewedScene) throw new Error("Этот источник недоступен на текущей сцене.");
   if (config.rangeMode === "unlimited") return;
   const range = config.rangeMode === "adjacent" ? 0 : config.range;
   const gridSize = scene.grid.size;
@@ -97,9 +114,10 @@ export function authorizeStorageAccess(user, target, entry, token, config) {
 }
 
 function describeLoot(item, data) {
-  const { w, h, backpack } = physical(item);
-  return { id: item.id, name: item.name, img: item.img, w, h,
-    type: item.type, quantity: item.system.quantity?.value ?? null, backpack: Boolean(backpack),
+  const { w, h, mask, backpack } = data;
+  const gridSprite = gridSpritePath(data);
+  return { id: item.id, name: item.name, img: item.img, w, h, ...(mask ? { mask } : {}), ...(gridSprite ? { gridSprite } : {}),
+    type: item.type, quantity: item.system.quantity?.value ?? null, backpack: Boolean(backpack), art: gridArt(item, data),
     container: Boolean(containerData(data)), stack: stackOf(item), placement: data.placement ? { surface: data.placement.surface,
       x: data.placement.x, y: data.placement.y, rotated: Boolean(data.placement.rotated) } : null,
   };
@@ -162,9 +180,8 @@ async function executeStorage(source, target, entry, request) {
     const item = source?.items.get(request.item);
     if (!physicalItem(item)) throw new Error("Эту вещь уже забрали.");
     if (request.action === "take") {
-      const { surface, x, y, rotated } = request.destination ?? {};
-      await moveItemNow(item, target, surface ? { kind: "grid", surface, x, y, rotated }
-        : destinationForPickup(item, snapshot(target)));
+      const state = snapshot(target);
+      await moveItemNow(item, target, lootDestination(request.destination, () => destinationForPickup(item, state)));
     }
     else {
       if (!["stash", "ground"].includes(entry.kind)) throw new Error("Этот источник нельзя перекладывать.");
@@ -224,11 +241,29 @@ async function executeLootRequest(user, request) {
     const config = storageConfiguration(source.getFlag(moduleId, "storage"));
     authorizeStorageAccess(user, target, currentEntry, token, config);
     if (trade) {
-      if (tradeWrites.includes(request.action)) await executeTrade(source, target, request, config);
+      if (request.action === "cart") await executeCart(source, target, request, config);
+      else if (individualTrades.includes(request.action)) await executeTrade(source, target, request, config);
       return merchantSnapshot(source, target, config);
     }
     return executeStorage(source, target, currentEntry, { ...request, user });
   });
+}
+
+export function lootDestination(spot, auto) {
+  if (spot === undefined) return auto();
+  if (typeof spot?.slot === "string" && spot.slot.length > 0 && spot.slot.length <= 32 && !Object.hasOwn(spot, "surface")) {
+    return { kind: "slot", slot: spot.slot };
+  }
+  if (validGridDestination(spot, spot?.surface)) {
+    const { surface, x, y, rotated } = spot;
+    return { kind: "grid", surface, x, y, rotated };
+  }
+  throw new Error("Недопустимое место для добычи.");
+}
+
+function validGridDestination(spot, surface) {
+  return Boolean(spot) && typeof surface === "string" && surface.length > 0 && surface.length <= 160 && spot.surface === surface
+    && !Object.hasOwn(spot, "slot") && Number.isInteger(spot.x) && Number.isInteger(spot.y) && typeof spot.rotated === "boolean";
 }
 
 function validRequest(request) {
@@ -236,18 +271,27 @@ function validRequest(request) {
   return request && ["manage", ...lootActions, ...tradeActions].includes(request.action)
     && [request.id, request.source, request.authority].every(value => typeof value === "string" && value.length > 0 && value.length <= 160)
     && (request.action === "manage" || (typeof request.target === "string" && request.target.length <= 160))
-    && (!["take", "put", "arrange", "split", "merge", ...tradeWrites].includes(request.action)
+    && (!["take", "put", "arrange", "split", "merge", ...individualTrades].includes(request.action)
       || (typeof request.item === "string" && request.item.length <= 32))
     && (request.action !== "split" || (Boolean(spot) && Number.isSafeInteger(request.amount) && Number.isSafeInteger(request.expected)))
     && (request.action !== "merge" || (typeof request.other === "string" && request.other.length <= 32
       && Number.isSafeInteger(request.expected) && Number.isSafeInteger(request.expectedOther)))
-    && (!spot || ((request.action === "take" ? typeof spot.surface === "string" && spot.surface.length <= 160
-      : spot.surface === storageSurfaceId) && Number.isInteger(spot.x) && Number.isInteger(spot.y)
-      && typeof spot.rotated === "boolean"))
-    && (!tradeWrites.includes(request.action) || (Number.isSafeInteger(request.price) && request.price >= 0));
+    && (spot === undefined || (request.action === "take" ? validTakeDestination(spot) : validGridDestination(spot, storageSurfaceId)))
+    && (!individualTrades.includes(request.action) || (Number.isSafeInteger(request.price) && request.price >= 0))
+    && (request.action !== "cart" || validCart(request.lines));
+}
+
+function validTakeDestination(spot) {
+  try { return Boolean(lootDestination(spot)); }
+  catch { return false; }
 }
 
 export function registerLootRequests() {
+  relayStorageChanges({ authority, sources: () => [...availableSources(), ...[...game.scenes].flatMap(scene => {
+    const ground = groundForScene(scene);
+    return ground ? [{ id: `ground:${scene.id}`, uuid: ground.uuid }] : [];
+  })], actorForSource: source => source.tokenUuid ? foundry.utils.fromUuidSync(source.tokenUuid)?.actor
+    : foundry.utils.fromUuidSync(source.uuid) });
   function retireSources(document) {
     if (authority()?.id !== game.user.id) return;
     void writeInventory(async () => {
@@ -259,9 +303,16 @@ export function registerLootRequests() {
   Hooks.on("deleteActor", retireSources);
   Hooks.on("deleteToken", retireSources);
   Hooks.on("renderChatMessageHTML", (message, html) => {
-    if (message.getFlag(moduleId, requestKey)) html.classList.add("cp-loot-envelope");
+    if (message.getFlag(moduleId, requestKey) || message.getFlag(moduleId, storageNotice)) html.classList.add("cp-loot-envelope");
   });
   Hooks.on("createChatMessage", (message, _options, userId) => {
+    const changes = message.getFlag(moduleId, storageNotice);
+    if (Array.isArray(changes) && !game.user.isGM && authority()?.id === userId) {
+      const { author, whisper } = message.toObject();
+      if (author === userId && whisper.includes(game.user.id)) {
+        for (const id of changes) if (typeof id === "string") Hooks.callAll(storageItemsChanged, id);
+      }
+    }
     const request = message.getFlag(moduleId, requestKey);
     if (!game.user.isGM || !validRequest(request) || request.authority !== game.user.id) return;
     const user = game.users.get(userId);
@@ -271,7 +322,8 @@ export function registerLootRequests() {
     // The creation hook supplies Foundry's requesting user, independently of the flag payload.
     void executeLootRequest(user, request).then(
       value => message.setFlag(moduleId, responseKey, { ok: true, value }),
-      error => message.setFlag(moduleId, responseKey, { ok: false, error: error.message }),
+      error => message.setFlag(moduleId, responseKey, { ok: false, error: error.message,
+        ...(error instanceof StorageScenePendingError ? { scenePending: true } : {}) }),
     ).catch(error => console.error("Cyberpunk FFG Armory | Loot response failed", error));
   });
   Hooks.on("updateChatMessage", (message, _changes, _options, userId) => {
@@ -290,6 +342,18 @@ export async function requestLoot(action, fields, requestId) {
   if (!validRequest(request)) throw new Error("Запрос добычи или торговли недействителен.");
   if (gm.id === game.user.id) return executeLootRequest(game.user, request);
   let response = await relayLootRequest(gm, request);
+  if (action === "shop") {
+    // Foundry repopulates other users' scene presence after the GM joins.
+    // Retry only the read, with the same access checks on each attempt.
+    for (const delay of [350, 750, 1500]) {
+      if (!response.scenePending) break;
+      await new Promise(resolve => setTimeout(resolve, delay));
+      const current = authority();
+      if (!current) throw new Error("Нужен подключённый ведущий.");
+      if (current.id !== gm.id) break;
+      response = await relayLootRequest(gm, { ...request, id: foundry.utils.randomID() });
+    }
+  }
   if (response.timedOut && tradeWrites.includes(action)) response = await relayLootRequest(gm, request);
   if (!response.ok) throw new Error(response.error);
   return response.value;

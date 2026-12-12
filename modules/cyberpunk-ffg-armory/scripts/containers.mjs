@@ -1,11 +1,14 @@
+import { gridGeometry } from "./grid.mjs";
+
 export const personalSurface = Object.freeze({ id: "personal", label: "Личный инвентарь", w: 5, h: 4 });
 export const containerKinds = Object.freeze(["backpack", "rig", "bandolier", "case", "pouch"]);
 
 export function containerData(data) {
   if (data.container) return data.container;
   if (!data.backpack) return null;
-  const { id, w, h } = data.backpack;
-  return { id, kind: "backpack", frame: true, sections: [{ id, w, h, label: "" }], accessTier: "deep", open: true };
+  const { id, w, h, mask } = data.backpack;
+  return { id, kind: "backpack", frame: true, sections: [{ id, w, h, ...(mask ? { mask } : {}), label: "" }],
+    accessTier: "deep", open: true };
 }
 
 export function sectionSurfaceId(container, section) {
@@ -35,6 +38,7 @@ export function validateContainer(config) {
         && (!Array.isArray(tags) || tags.some(tag => typeof tag !== "string" || !tag.trim())))) {
       throw new Error("У каждой секции нужны уникальный ID, размеры от 1 до 16 и списки тегов.");
     }
+    gridGeometry(section);
     ids.add(section.id);
   }
   return config;

@@ -1,6 +1,6 @@
 import { augmentData, augmentPath, augmentSlots, equippedPath } from "./augment-state.mjs";
 import { canPlace, footprint } from "./grid.mjs";
-import { physical, snapshot, writeInventory } from "./inventory.mjs";
+import { basePhysical, physical, snapshot, writeInventory } from "./inventory.mjs";
 import { moduleId } from "./profiles.mjs";
 
 const inventoryPath = `flags.${moduleId}.inventory`;
@@ -11,12 +11,12 @@ export function canConfigureAugment(item) {
     && !item.getFlag(moduleId, "ammo")?.family && !item.getFlag(moduleId, "attachment")?.slot;
 }
 
-function nativeChanges(effect) {
-  return effect.system?.changes ?? effect.changes ?? [];
+export function augmentEffectChanges(effect) {
+  return Array.from(effect.system?.changes ?? effect.changes ?? []).filter(change => change.key && change.key !== "(none)");
 }
 
 function isMechanicalTransfer(effect) {
-  return effect.transfer === true && Array.from(nativeChanges(effect)).some(change => change.key && change.key !== "(none)");
+  return effect.transfer === true && augmentEffectChanges(effect).length > 0;
 }
 
 export function augmentEffects(item) {
@@ -34,7 +34,7 @@ function originalPlacement(item, data) {
 export function planAugmentInstallation(item, installed) {
   const data = augmentData(item);
   if (!data) throw new Error("У предмета не настроен слот аугмента.");
-  const inventory = physical(item);
+  const inventory = basePhysical(item);
   if (installed && !data.installed && Number(item.system.quantity?.value ?? 1) !== 1) {
     throw new Error("Для установки нужна отдельная единица аугмента.");
   }
@@ -91,7 +91,7 @@ export function configureAugment(item, slot) {
     }
     if (augmentData(item)?.installed) throw new Error("Сначала сними аугмент.");
     if (!augmentSlots.some(entry => entry.id === slot)) throw new Error("Выбери слот аугмента.");
-    await applyUpdates(augmentUpdates(item, { slot, installed: false, returnPlacement: null }, physical(item)));
+    await applyUpdates(augmentUpdates(item, { slot, installed: false, returnPlacement: null }, basePhysical(item)));
   });
 }
 

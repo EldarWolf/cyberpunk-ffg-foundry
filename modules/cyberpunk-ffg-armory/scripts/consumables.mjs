@@ -1,5 +1,6 @@
 import { physical, requireInventoryAccess, writeInventory } from "./inventory.mjs";
 import { moduleId } from "./profiles.mjs";
+import { canAuthorItem } from "./item-authority.mjs";
 
 const quantityPath = "system.quantity.value";
 const flag = `flags.${moduleId}.consumable`;
@@ -125,9 +126,13 @@ export function useConsumable(item, request) {
 }
 
 export function saveConsumable(item, config) {
-  return writeInventory(() => {
+  return writeInventory(() => item.update({ [flag]: planConsumable(item, config) }));
+}
+
+export function planConsumable(item, config, replacing = []) {
     const data = physical(item);
-    if (!game.user.isGM || !item?.isOwner || !["gear", "weapon"].includes(item.type) || data.container || data.backpack) {
+    if (!canAuthorItem(item, game.user) || !["gear", "weapon"].includes(item.type)
+      || (data.container && !replacing.includes("container")) || data.backpack) {
       throw new Error("Настройка расходника доступна ведущему.");
     }
     const normalized = config?.mode && consumableModes.includes(config.mode) ? config : null;
@@ -139,6 +144,5 @@ export function saveConsumable(item, config) {
         && (!Number.isSafeInteger(config.duration.value) || config.duration.value < 1)))) {
       throw new Error("Проверь количество, длительность и режим повторного эффекта.");
     }
-    return item.update({ [flag]: normalized });
-  });
+    return normalized;
 }

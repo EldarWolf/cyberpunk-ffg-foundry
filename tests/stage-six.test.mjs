@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { pockets } from "../modules/cyberpunk-ffg-armory/scripts/grid.mjs";
 import { creditsPath, executeTrade, merchantSnapshot, planTrade } from "../modules/cyberpunk-ffg-armory/scripts/merchant.mjs";
 import { moduleId } from "../modules/cyberpunk-ffg-armory/scripts/profiles.mjs";
 
@@ -61,7 +62,7 @@ test("a full inventory, changed price, insufficient funds and a replay cause no 
   const merchant = actor("shop", 0);
   const buyer = actor("buyer", 120);
   const cable = gear(merchant, "cable", 40, 1);
-  for (const n of [1, 2, 3, 4]) gear(buyer, `item-${n}`, 0, 1, { placement: { surface: `pocket-${n}`, x: 0, y: 0 } });
+  for (const { id } of pockets) gear(buyer, id, 0, 1, { placement: { surface: id, x: 0, y: 0 } });
   await assert.rejects(executeTrade(merchant, buyer, buy), /нет места/);
   await assert.rejects(executeTrade(merchant, buyer, { ...buy, price: 35 }), /Цена изменилась/);
   await assert.rejects(executeTrade(merchant, actor("poor", 39), buy), /Недостаточно кредитов/);

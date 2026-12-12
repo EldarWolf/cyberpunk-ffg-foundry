@@ -4,12 +4,15 @@ const slotId = "cp-armory-rail";
 const railSelector = "nav.sheet-tabs.tabs[data-group='primary']";
 const mounts = new Map();
 const pendingFocus = new WeakMap();
+const tapWindows = new WeakMap();
+const riggerWindows = new WeakMap();
 const closeBindings = new WeakSet();
+
+export const defaultInventoryDockWidth = 560;
 
 export const panelSections = Object.freeze([
   Object.freeze({ id: "inventory", label: "Инвентарь", icon: "fa-box-open" }),
   Object.freeze({ id: "augments", label: "Аугменты", icon: "fa-microchip" }),
-  Object.freeze({ id: "attachments", label: "Обвесы", icon: "fa-screwdriver-wrench" }),
 ]);
 
 export function sheetAccess(sheet, user) {
@@ -57,12 +60,36 @@ export function refreshSheetRail(sheet, panel, restoreFocus = false) {
   const mount = mounts.get(sheet);
   if (!mount?.group.isConnected) return;
   for (const button of mount.group.children) {
-    const active = panel?.navigation.section === button.dataset.cpSection;
-    button.setAttribute("aria-expanded", String(active));
-    if (active) button.setAttribute("aria-controls", panel.element.id);
-    else button.removeAttribute("aria-controls");
+    const section = button.dataset.cpSection;
+    const app = section === "tap" ? tapWindows.get(sheet) : section === "rigger" ? riggerWindows.get(sheet)
+      : panel?.navigation.section === section ? panel : null;
+    setRailDisclosure(button, app);
   }
   if (restoreFocus) focusRail(mount, restoreFocus);
+}
+
+export function setTapRailWindow(sheet, app, restoreFocus = false) {
+  setExternalRailWindow(sheet, "tap", tapWindows, app, restoreFocus);
+}
+
+export function setRiggerRailWindow(sheet, app, restoreFocus = false) {
+  setExternalRailWindow(sheet, "rigger", riggerWindows, app, restoreFocus);
+}
+
+function setExternalRailWindow(sheet, section, windows, app, restoreFocus) {
+  if (app) windows.set(sheet, app);
+  else windows.delete(sheet);
+  const mount = mounts.get(sheet);
+  const button = mount?.group.querySelector(`[data-cp-section="${section}"]`);
+  if (!button) return;
+  setRailDisclosure(button, app);
+  if (restoreFocus) focusRail(mount, section);
+}
+
+function setRailDisclosure(button, app) {
+  button.setAttribute("aria-expanded", String(Boolean(app?.element)));
+  if (app?.element) button.setAttribute("aria-controls", app.element.id);
+  else button.removeAttribute("aria-controls");
 }
 
 function focusRail(mount, section) {
@@ -79,7 +106,7 @@ function unmount(sheet, rememberFocus = false) {
   mounts.delete(sheet);
 }
 
-export function registerSheetRail(registry, openPanel, getPanel) {
+export function registerSheetRail(registry, openPanel, getPanel, tap, rigger) {
   function mount(sheet, nav) {
     if (!nav || !sheetAccess(sheet, game.user)) return false;
     if (mounts.get(sheet)?.nav === nav) return true;
@@ -89,7 +116,9 @@ export function registerSheetRail(registry, openPanel, getPanel) {
     group.className = "cp-armory-rail-group";
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", "Cyberpunk FFG");
-    for (const { id, label, icon } of panelSections) {
+    const sections = [...panelSections, { id: "tap", label: "TAP", icon: "fa-network-wired" },
+      { id: "rigger", label: "Риггер", icon: "fa-gamepad" }];
+    for (const { id, label, icon } of sections) {
       const button = doc.createElement("button");
       button.type = "button";
       button.className = "item cp-armory-rail-button";
@@ -102,7 +131,9 @@ export function registerSheetRail(registry, openPanel, getPanel) {
       button.append(glyph);
       button.addEventListener("click", event => {
         event.stopPropagation();
-        void openPanel(sheet, { section: id, fromRail: true }).catch(error => ui.notifications.error(error.message));
+        const opening = id === "tap" ? tap.open(sheet) : id === "rigger" ? rigger.open(sheet)
+          : openPanel(sheet, { section: id, fromRail: true });
+        void opening.catch(error => ui.notifications.error(error.message));
       });
       group.append(button);
     }
@@ -148,6 +179,8 @@ export function registerSheetRail(registry, openPanel, getPanel) {
 
   Hooks.on("closeActorSheet", sheet => {
     const panel = getPanel(sheet);
+    tap.close(sheet);
+    rigger.close(sheet);
     unmount(sheet);
     pendingFocus.delete(sheet);
     if (panel?.dockMode === "floating") void panel.close();
